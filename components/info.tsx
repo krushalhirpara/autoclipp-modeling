@@ -4,11 +4,11 @@ export function FAQ() {
       {[
         [
           "What can I upload?",
-          "Choose a JPEG, PNG or WebP image up to 10 MB that you have permission to use.",
+          "Choose a JPEG, PNG or WebP image up to 20 MB by default that you have permission to use.",
         ],
         [
           "Where are my images stored?",
-          "This preview keeps uploads in your browser memory. Reset or leave the page to clear them.",
+          "Tool previews stay in your browser. Dashboard uploads are saved privately in Cloudflare R2.",
         ],
         [
           "Can I generate images now?",

@@ -4,7 +4,7 @@ Transform Your Ideas Into Reality.
 
 ## Local setup
 
-Use Node.js LTS (tested on 26) and npm. Run `npm ci` then `npm run dev`. Visit http://localhost:3000, /tools and /dashboard. The dashboard preview is development-only. Production redirects to /login.
+Use Node.js LTS (tested on 26) and npm. Run `npm ci` then `npm run dev`. Visit http://localhost:3000, /tools and /dashboard. Both /dashboard and /admin require Firebase sessions.
 
 ## Checks
 
@@ -12,8 +12,16 @@ Run `npm run lint`, `npm run check` and `npm run build`. Start the production bu
 
 ## Configuration
 
-Set NEXT_PUBLIC_SITE_URL to the canonical origin before a deployment and rebuild for sitemap, robots and Open Graph URLs. No credentials are needed locally. The four WebP images are original AI-generated examples. Uploaded images stay in the current page. Generation, account access, contact delivery and purchases are unavailable. Policy text is draft.
+See ENVIRONMENT_SETUP.md, FIREBASE_SETUP.md and CLOUDFLARE_R2_SETUP.md. The public site and tool previews require no credentials. Saved Images requires verified login and private R2. Review SECURITY.md and DEPLOYMENT.md before release. AI generation, contact delivery and purchases remain disabled.
 
 ## Structure
 
 Next.js App Router uses app/[page] for public pages, app/tools/[slug] for the 30 catalogue entries in lib/data.ts and app/dashboard for the server-side access gate. Shared components include a shadcn-style Radix button, the directory and local workspace. Tailwind CSS, Manrope, Lucide and Framer Motion provide the presentation layer.
+
+## Phase 2 tests
+
+Use Java 21 and the pinned local Firebase CLI. With ports 8080, 9099, 4569 and 3100 available, run **npx firebase emulators:start --only "auth,firestore" --project demo-autoclipp** in one terminal. Build with no live credentials and run **node scripts/test.mjs** in another. This starts a temporary Next server and S3rver, uses Edge and isolated demo identities, and writes disposable files under .local-tests. Stop the emulators with Ctrl+C. Run smoke.mjs separately as above.
+
+## Backend
+
+The modular Firebase client exchanges a recent ID token for a server session. lib/schema.ts defines the collection contracts. lib/server.ts handles permissions and credits. lib/r2.ts and lib/assets.ts authorize and validate uploads. The Node API is in app/api/[...path]/route.ts. The dashboard displays up to 25 recent records per history. Admin lists are limited to 100 records. Asset search filters loaded pages. Live billing and generation records require future integrations.

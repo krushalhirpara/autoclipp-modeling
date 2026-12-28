@@ -1,7 +1,8 @@
+import { identity } from "@/lib/server";
 import { redirect } from "next/navigation";
-import Dashboard from "@/components/dashboard";
-export const metadata = { title: "Dashboard", robots: { index: false } };
-export default function Page() {
-  if (process.env.NODE_ENV !== "development") redirect("/login");
-  return <Dashboard />;
+import Panel from "@/components/dashboard";
+export const metadata = { title: "dashboard", robots: { index: false } };
+export default async function Page() {
+  await identity(false).catch(() => redirect("/login"));
+  return <Panel />;
 }

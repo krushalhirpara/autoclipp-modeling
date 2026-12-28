@@ -22,9 +22,9 @@ function Upload({
     if (
       !file ||
       !["image/png", "image/jpeg", "image/webp"].includes(file.type) ||
-      file.size > 10485760
+      file.size > 20971520
     )
-      return report("Select one JPEG, PNG or WebP up to 10 MB.");
+      return report("Select one JPEG, PNG or WebP up to 20 MB.");
     try {
       const url = URL.createObjectURL(file);
       const img = new window.Image();
@@ -62,7 +62,7 @@ function Upload({
     >
       <UploadCloud />
       {label}
-      <small>Drop or choose JPG, PNG, WebP · 10 MB max</small>
+      <small>Drop or choose JPG, PNG, WebP · 20 MB max</small>
       <input
         className="sr-only"
         type="file"

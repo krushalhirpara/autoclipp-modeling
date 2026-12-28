@@ -1,0 +1,13 @@
+rules_version = '2';
+service cloud.firestore {
+ match /databases/{db}/documents {
+  function active() {
+   return request.auth != null && get(/databases/$(db)/documents/users/$(request.auth.uid)).data.accountStatus == 'active';
+  }
+  match /users/{uid} {allow get: if active() && request.auth.uid == uid;}
+  match /{collection}/{id} {
+   allow read: if collection in ['pricingPlans','aiTools'] && resource.data.isActive == true;
+   allow read: if collection in ['wallets','creditTransactions','projects','generations','assets','payments','supportTickets','activityLogs'] && active() && resource.data.userId == request.auth.uid;
+  }
+ }
+}

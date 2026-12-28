@@ -424,3 +424,29 @@ label {
     padding: 32px 0;
   }
 }
+.account,
+.panel {
+  overflow-wrap: anywhere;
+}
+.account img {
+  height: auto;
+}
+.account progress {
+  max-width: 100%;
+}
+.account form {
+  max-width: 100%;
+}
+
+main > .wrap {
+  overflow-wrap: anywhere;
+}
+.panel input,
+.panel select {
+  min-width: 0;
+}
+.panel button {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

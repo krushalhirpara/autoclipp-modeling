@@ -1,0 +1,7 @@
+# Deployment checklist
+
+1. Complete FIREBASE_SETUP.md and CLOUDFLARE_R2_SETUP.md. Use separate production and test resources. Test in staging first.
+2. Import the existing GitHub repository into Vercel as a Next.js project with root directory set to the repository root. Use a supported Node LTS, npm ci and npm run build. Use the Node runtime with enough memory and execution time to validate images up to 25 megapixels. No browser upload body passes through an API function.
+3. Add environment variables from ENVIRONMENT_SETUP.md for the correct deployment scope. Keep secrets out of previews. Never deploy emulator configuration. Use a stable origin for CSRF checks.
+4. Add the production hostname in Vercel Domains. Copy the exact A or CNAME and verification records it displays into Cloudflare DNS, initially DNS-only. Wait for domain verification and TLS. Set NEXT_PUBLIC_APP_URL, Firebase authorized domains, email action URL and R2 CORS to match. Rebuild.
+5. Verify registration, Google consent, verification, reset, account restrictions, duplicate rewards, uploads, downloads, deletion, cleanup and protected routes with real staging credentials. Review provider quotas, alerts and policy drafts before launch. No live payments or image generation are enabled.

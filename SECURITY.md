@@ -1,0 +1,13 @@
+# Security operations
+
+Only the web configuration may reach clients. The Node API verifies Firebase session cookies with revocation checks and active accounts. Admin requests also verify the current admin claim and verified email. Production cookies are Secure, HttpOnly, host-only, SameSite=Lax and expire after five days. Mutations require the configured Origin and X-AutoClipp header. Do not add permissive API CORS. Logout clears local cookies and client state. Revoke tokens through Firebase for compromised sessions. Configure edge rate limiting for login attempts and abuse protection in Firebase.
+
+Rules default to deny. Active users can read their own records, public catalogues expose active documents only, and writes go through the authorized backend. Test with the emulator before deployment. Never authorize using browser-supplied roles or keys. Public signup has no credit adjustment endpoint. A reserve immediately reduces spendable credits. Capture settles it without a second debit. Refund references an unsettled debit or reserve. Retry with the same operation key.
+
+## Cleanup
+
+Run `node --conditions=react-server --env-file=.env.local --import tsx scripts/cleanup.ts` from a trusted worker to review pending or interrupted deletions older than one hour. Add --apply to process a batch of 100 per status. Schedule hourly with a single worker and alert on failures. Reconcile Firestore asset keys against a private bucket inventory. For temporary objects older than one day with no active upload, check the exact temporary prefix, owner and timestamps before removing. Isolate unmatched final objects for manual review. Do not expire final objects or whole user prefixes. Never delete valid assets without authorization. Existing signed links may remain usable until expiry. Logs and upload request markers need a retention decision before pruning.
+
+## Account deletion
+
+Settings creates a supportTickets request only. Verify identity independently and confirm intent. Record approval, disable the account, revoke sessions, stop jobs and inventory all user-owned records and R2 objects. Resolve payment or audit retention requirements before erasure. Delete approved private objects including temporary versions, verify absence, then remove or anonymize authorized Firestore records by UID, including wallets, assets, projects, generations, payments, tickets, logs, transactions and upload markers. Remove the profile and Firebase Auth identity last. Record only the required completion evidence and handle backups under the approved policy. Retry partial failures from the inventory.

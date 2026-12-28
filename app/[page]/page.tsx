@@ -1,10 +1,16 @@
+import Auth from "@/components/auth";
 import { pages } from "@/lib/data";
 import { Directory } from "@/components/site";
 import { FAQ, Pricing } from "@/components/info";
 import { notFound } from "next/navigation";
 type Props = {
   params: Promise<{ page: string }>;
-  searchParams: Promise<{ s?: string; q?: string }>;
+  searchParams: Promise<{
+    s?: string;
+    q?: string;
+    mode?: string;
+    oobCode?: string;
+  }>;
 };
 export async function generateMetadata({ params }: Props) {
   return { title: pages[(await params).page] };
@@ -13,9 +19,23 @@ export default async function Page({ params, searchParams }: Props) {
   const { page: p } = await params;
   if (!Object.hasOwn(pages, p)) notFound();
   const c = Number((await searchParams).s);
+  const { mode, oobCode } = await searchParams;
+  if (["signup", "login", "forgot-password"].includes(p))
+    return (
+      <section className="wrap">
+        <h1>
+          {mode === "resetPassword"
+            ? "Reset password"
+            : mode === "verifyEmail"
+              ? "Verify email"
+              : pages[p]}
+        </h1>
+        <Auth page={p} mode={mode} code={oobCode} />
+      </section>
+    );
   const policy: Record<string, string> = {
     privacy:
-      "Uploads are processed locally in this preview. Retention and account data practices are pending review.",
+      "Tool previews stay local. Dashboard uploads use private cloud storage. Retention and account data practices are pending review.",
     terms:
       "Use only images you have permission to use. Service and licensing terms are pending review.",
     refund:

@@ -7,13 +7,17 @@
 - Never commit API keys, passwords, .env files or other sensitive credentials. Review staged changes for secrets before committing.
 - Test completed milestones and commit them with meaningful messages. Push completed and tested changes to the connected GitHub repository.
 
-## Phase 1 architecture
+## Phase 2 architecture
 
 - Use the Next.js App Router, TypeScript, Tailwind, shadcn UI conventions, Lucide and Framer Motion. Shared UI lives in components and components/ui.
 - Keep studio metadata in lib/data.ts. Reuse app/tools/[slug] and components/workspace.tsx. Public information pages use app/[page].
-- Keep app/dashboard gated on the server. Replace the production redirect only with verified Supabase sessions. Never expose development preview data as authenticated state.
+- Keep app/dashboard gated on the server. Replace the production redirect only with verified Firebase sessions. Never expose development preview data as authenticated state.
 - Future Gemini generation and Razorpay payment verification belong behind authenticated server handlers. Keep provider secrets server-only. Do not simulate successful results.
 - Run lint, check, build and the browser checks documented in README.md before pushing milestones.
+
+- Use Firebase Authentication, Firebase Admin and Firestore only for identity and data. Cloudflare R2 is the only object store. Do not add Supabase, PostgreSQL or Firebase Storage.
+- Keep all protected API paths in app/api/[...path]/route.ts behind server identity checks. Keep wallet transactions in lib/server.ts and storage operations in lib/assets.ts and lib/r2.ts. Verify rules with demo-autoclipp and local S3 tests. Never expose signed links or secrets in logs.
+- Commit only placeholders in .env.example. Never stage local emulator artifacts. Read SECURITY.md before changing privileged workflows.
 
 <!-- BEGIN:nextjs-agent-rules -->
 

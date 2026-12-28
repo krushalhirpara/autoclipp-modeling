@@ -1,0 +1,10 @@
+# Firebase setup
+
+1. In the [Firebase console](https://console.firebase.google.com/), create or select your project. Register a Web app in Project settings → General. Copy apiKey, authDomain, projectId, messagingSenderId and appId into the matching NEXT_PUBLIC_FIREBASE variables. Analytics measurementId is optional. Do not initialize Firebase Storage.
+2. In Authentication → Sign-in method, enable Email/Password and Google. Set the support email. Add localhost and each approved deployment hostname to Authentication → Settings → Authorized domains. Configure the Google OAuth consent screen for your environment. Retain the Firebase-hosted OAuth handler for authDomain.
+3. Under Authentication → Templates, use the standard hosted email handlers or set the custom action URL for password resets and verification to https://YOUR-HOST/forgot-password. Firebase adds mode and oobCode. After verifying, sign in again to obtain the verified session and trial.
+4. Create Firestore in Native mode, production rules, selecting a region near the server. From the repository run `npx firebase login`, then `npx firebase deploy --only firestore:rules,firestore:indexes --project YOUR_PROJECT_ID`. Review existing rules first. Wait for composite indexes to finish building. Collections are created on first write, without seed data.
+5. In Project settings → Service accounts, provision a dedicated backend identity with Firebase Authentication and Firestore data access only. Store its project_id, client_email and private_key as FIREBASE_PROJECT_ID, FIREBASE_CLIENT_EMAIL and FIREBASE_PRIVATE_KEY. Never put the JSON in the project. See ENVIRONMENT_SETUP.md.
+6. Register and verify the intended administrator. Check the UID and address in Authentication. From a trusted operator terminal run `node --env-file=.env.local scripts/admin.mjs UID`. Sign in again to refresh the claim and visit /admin. Revoke by removing the admin claim with the Admin SDK and revoking refresh tokens. A role field alone grants no privileges.
+
+Local rules and authentication tests use demo-autoclipp only. See README.md. Do not set emulator host variables on Vercel.

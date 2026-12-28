@@ -60,4 +60,4 @@ export const pages: Record<string, string> = {
   terms: "Terms and conditions",
   refund: "Refund and cancellation policy",
 };
-export const base = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
+export const base = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
