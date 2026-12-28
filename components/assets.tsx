@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffectEvent, useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { api, message } from "@/lib/client";
 import { Button } from "./ui/button";
@@ -63,6 +63,15 @@ export function Item({
       control.current?.abort();
     };
   }, [file]);
+
+  const start = useEffectEvent(() => {
+    void send();
+  });
+  useEffect(() => {
+    if (!compact) return;
+    const timer = setTimeout(() => start(), 0);
+    return () => clearTimeout(timer);
+  }, [compact, file]);
   async function send() {
     if (control.current) return;
     const c = new AbortController();
@@ -89,18 +98,31 @@ export function Item({
       await new Promise<void>((resolve, reject) => {
         const x = new XMLHttpRequest();
         x.open("PUT", data.url);
+        x.timeout = 120000;
+        x.ontimeout = () =>
+          reject(Error("Upload timed out. Check your connection and retry."));
         x.setRequestHeader("Content-Type", file.type);
         x.upload.onprogress = (e) =>
           set(Math.round((e.loaded / file.size) * 100));
         x.onload = () =>
           x.status >= 200 && x.status < 300
             ? resolve()
-            : reject(Error("R2 rejected upload"));
-        x.onerror = () => reject(Error("Network or CORS error"));
+            : reject(
+                Error(
+                  "R2 rejected upload (HTTP " +
+                    x.status +
+                    "). Retry for a new link.",
+                ),
+              );
+        x.onerror = () =>
+          reject(
+            Error("Network or CORS error. Check your connection and retry."),
+          );
         x.onabort = () => reject(Error("Cancelled"));
         c.signal.addEventListener("abort", () => x.abort());
         x.send(file);
       });
+      set(100);
       say("Checking");
       await api("storage/complete-upload", { assetId: id });
       save(id);
@@ -110,16 +132,16 @@ export function Item({
       if (
         id &&
         (c.signal.aborted ||
-          (e instanceof Error && /R2 rejected|CORS/.test(e.message)))
+          (e instanceof Error && /R2 rejected|CORS|timed out/.test(e.message)))
       )
         await api("storage/assets/" + id, undefined, "DELETE").catch(() => {});
-      say(message(e));
+      say(c.signal.aborted ? "Cancelled" : message(e));
     } finally {
       control.current = null;
     }
   }
   return (
-    <article className="panel">
+    <article className="panel break-words">
       {!compact && src && (
         <Image src={src} width={150} height={150} alt={file.name} unoptimized />
       )}
@@ -138,31 +160,33 @@ export function Item({
             >
               Download original
             </button>
-            <button
-              type="button"
-              onClick={() => {
-                if (confirm("Delete saved image?"))
-                  api("storage/assets/" + asset, undefined, "DELETE")
-                    .then(() => {
-                      save("");
-                      say("");
-                    })
-                    .catch((e) => say(message(e)));
-              }}
-            >
-              Delete saved image
-            </button>
           </div>
         </>
       )}
-      <progress max={100} value={progress} />
-      <span role="status">{status}</span>
+      {status && (
+        <progress aria-label="Upload progress" max={100} value={progress} />
+      )}
+      <div role="status">
+        {asset
+          ? "Upload successful. Available in Saved Images."
+          : status === "Uploading"
+            ? "Uploading " + progress + "%"
+            : status === "Checking"
+              ? "100% - Verifying image..."
+              : status
+                ? "Upload failed: " + status
+                : compact
+                  ? "Preparing upload..."
+                  : ""}
+      </div>
+      {asset && status !== "Saved" && <div role="alert">{status}</div>}
       {status === "Uploading" ? (
         <button type="button" onClick={() => control.current?.abort()}>
           Cancel
         </button>
       ) : (
         !asset &&
+        (!compact || !!status) &&
         !["Saved", "Checking"].includes(status) && (
           <Button type="button" onClick={send}>
             {status ? "Retry" : "Upload"}

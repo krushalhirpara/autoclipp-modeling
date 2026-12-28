@@ -12,7 +12,7 @@ Run `npm run lint`, `npm run check` and `npm run build`. Start the production bu
 
 ## Configuration
 
-See ENVIRONMENT_SETUP.md, FIREBASE_SETUP.md and CLOUDFLARE_R2_SETUP.md. The public site and local previews require no credentials. Select a file and click Upload to save the original to private R2 after verified sign-in. Reset only clears the workspace. Manage stored files from Saved Images. Saved Images requires verified login and private R2. Review SECURITY.md and DEPLOYMENT.md before release. AI generation, contact delivery and purchases remain disabled.
+See ENVIRONMENT_SETUP.md, FIREBASE_SETUP.md and CLOUDFLARE_R2_SETUP.md. The public site and local previews require no credentials. Selecting a source or reference image starts a private R2 upload after verified sign-in. Wait for Upload successful before leaving. Remove image clears the selection. Reset only clears the workspace. Manage stored files from Saved Images. Saved Images requires verified login and private R2. Review SECURITY.md and DEPLOYMENT.md before release. AI generation, contact delivery and purchases remain disabled.
 
 ## Structure
 

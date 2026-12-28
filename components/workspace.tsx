@@ -27,6 +27,7 @@ function Upload({
     if (
       !file ||
       !["image/png", "image/jpeg", "image/webp"].includes(file.type) ||
+      !file.size ||
       file.size > 20971520
     )
       return report("Select one JPEG, PNG or WebP up to 20 MB.");
@@ -69,7 +70,10 @@ function Upload({
       >
         <UploadCloud />
         {label}
-        <small>Drop or choose JPG, PNG, WebP · 20 MB max</small>
+        <small>
+          Drop or choose JPG, PNG, WebP · 20 MB max. Signed-in, verified
+          accounts automatically save images privately.
+        </small>
         <input
           className="sr-only"
           type="file"
@@ -93,9 +97,21 @@ function Upload({
       {chosen && (
         <>
           <small>
-            Local preview. Upload saves a private copy. Verified login
-            required.
+            Remove image clears this selection only. Saved files stay in your
+            dashboard.
           </small>
+          <button
+            type="button"
+            onClick={() => {
+              version.current++;
+              choose(undefined);
+              set("");
+              report("");
+              change(category === "uploads");
+            }}
+          >
+            Remove image
+          </button>
           <Item
             compact
             file={chosen}
@@ -193,8 +209,8 @@ export default function Workspace({
         <aside className="panel">
           <h3>Result preview</h3>
           <p>
-            AI configuration required. Uploads are saved in Dashboard under Saved
-            Images.
+            AI configuration required. Uploads are saved in Dashboard under
+            Saved Images.
           </p>
           <progress aria-label="Generation progress" value={0} max={100} />
           <div className="row">

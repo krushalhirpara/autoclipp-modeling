@@ -9,7 +9,7 @@
 
 ## Phase 2 architecture
 
-- All studio source and reference fields reuse components/assets.tsx for private uploads. Preserve the explicit Upload action and server-side validation. Keep live credentials out of automated test fixtures. Test only with isolated accounts and remove their test data.
+- All studio source and reference fields reuse components/assets.tsx for private uploads. Preserve automatic tool uploads after selection and server-side validation. Keep live credentials out of automated test fixtures. Test only with isolated accounts and remove their test data.
 
 - Use the Next.js App Router, TypeScript, Tailwind, shadcn UI conventions, Lucide and Framer Motion. Shared UI lives in components and components/ui.
 - Keep studio metadata in lib/data.ts. Reuse app/tools/[slug] and components/workspace.tsx. Public information pages use app/[page].
