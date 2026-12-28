@@ -1,0 +1,33 @@
+# Local credentials and environment
+.env
+.env.*
+*.env
+*.env.*
+.envrc
+*.pem
+*.key
+*.p12
+*.pfx
+credentials.json
+secrets.json
+secrets/
+.npmrc
+
+# JavaScript and Python
+node_modules/
+.next/
+dist/
+build/
+coverage/
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Local data and generated files
+*.sqlite*
+*.db
+*.log
+.DS_Store
+Thumbs.db
