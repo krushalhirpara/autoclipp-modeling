@@ -8,7 +8,7 @@ export function FAQ() {
         ],
         [
           "Where are my images stored?",
-          "Tool previews stay in your browser. Dashboard uploads are saved privately in Cloudflare R2.",
+          "Previews stay local until you choose Upload. Saved images are private and available from the dashboard.",
         ],
         [
           "Can I generate images now?",

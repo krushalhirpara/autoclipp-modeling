@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { z } from "zod";
 import { id, schemas } from "@/lib/schema";
 import {
+  recentDocs,
   identity,
   doc,
   fail,
@@ -41,8 +42,11 @@ async function handle(
     if (
       req.method !== "GET" &&
       (req.headers.get("origin") !==
-        new URL(process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000")
-          .origin ||
+        new URL(
+          process.env.APP_ORIGIN ||
+            process.env.NEXT_PUBLIC_APP_URL ||
+            "http://localhost:3000",
+        ).origin ||
         req.headers.get("x-autoclipp") !== "1")
     )
       fail("Invalid origin", 403);
@@ -81,17 +85,12 @@ async function handle(
     const { db } = services();
     if (req.method !== "GET") await throttle(uid, "writes", 60);
     const recent = async (c: string) =>
-      (
-        await db
-          .collection(c)
-          .where("userId", "==", uid)
-          .orderBy("createdAt", "desc")
-          .limit(25)
-          .get()
-      ).docs.map((d) => ({
-        ...d.data(),
-        createdAt: d.get("createdAt").toMillis(),
-      }));
+      (await recentDocs(db.collection(c).where("userId", "==", uid), 25)).map(
+        (d) => ({
+          ...d.data(),
+          createdAt: d.get("createdAt").toMillis(),
+        }),
+      );
     if (route === "GET credits")
       return ok({
         wallet: (await doc("wallets", uid).get()).data(),

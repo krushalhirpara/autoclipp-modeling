@@ -8,3 +8,6 @@
 6. Register and verify the intended administrator. Check the UID and address in Authentication. From a trusted operator terminal run `node --env-file=.env.local scripts/admin.mjs UID`. Sign in again to refresh the claim and visit /admin. Revoke by removing the admin claim with the Admin SDK and revoking refresh tokens. A role field alone grants no privileges.
 
 Local rules and authentication tests use demo-autoclipp only. See README.md. Do not set emulator host variables on Vercel.
+## Index rollout
+
+Deploy with npx firebase deploy --only firestore:indexes --project autoclipp-ai-e17a7 using an authorized operator. Check the Firestore Indexes tab for all nine composites in Ready state. While building, history and image listing use an owner-scoped fallback up to 500 matching records. Larger queries require the indexes. Firestore creates collections on their first write. Do not seed fake projects, billing, generations or plans. Tool definitions remain inactive until AI configuration.

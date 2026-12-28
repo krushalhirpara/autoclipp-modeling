@@ -248,3 +248,28 @@ export async function credit(
     return ref.id;
   });
 }
+
+export async function recentDocs(
+  query: import("firebase-admin/firestore").Query,
+  limit: number,
+  cursor?: import("firebase-admin/firestore").DocumentSnapshot,
+) {
+  try {
+    const ordered = query.orderBy("createdAt", "desc");
+    return (
+      await (cursor ? ordered.startAfter(cursor) : ordered).limit(limit).get()
+    ).docs;
+  } catch (err) {
+    if ((err as { code: number }).code !== 9) throw err;
+    // Only while composite indexes are unavailable. Bound the fallback read cost.
+    const rows = (await query.limit(501).get()).docs;
+    if (rows.length > 500) fail("Firestore index required", 503);
+    rows.sort(
+      (a, b) =>
+        b.get("createdAt").toMillis() - a.get("createdAt").toMillis() ||
+        b.id.localeCompare(a.id),
+    );
+    const start = cursor ? rows.findIndex((d) => d.id === cursor.id) + 1 : 0;
+    return rows.slice(start, start + limit);
+  }
+}

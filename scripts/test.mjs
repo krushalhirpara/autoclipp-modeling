@@ -20,6 +20,7 @@ Object.assign(process.env, {
   FIREBASE_AUTH_EMULATOR_HOST: "127.0.0.1:9099",
   FIRESTORE_EMULATOR_HOST: "127.0.0.1:8080",
   NEXT_PUBLIC_APP_URL: base,
+  APP_ORIGIN: base,
   R2_ENDPOINT: "http://127.0.0.1:4569",
   R2_BUCKET_NAME: "demo-bucket",
   R2_ACCESS_KEY_ID: "S3RVER",

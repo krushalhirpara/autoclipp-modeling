@@ -12,7 +12,7 @@ Run `npm run lint`, `npm run check` and `npm run build`. Start the production bu
 
 ## Configuration
 
-See ENVIRONMENT_SETUP.md, FIREBASE_SETUP.md and CLOUDFLARE_R2_SETUP.md. The public site and tool previews require no credentials. Saved Images requires verified login and private R2. Review SECURITY.md and DEPLOYMENT.md before release. AI generation, contact delivery and purchases remain disabled.
+See ENVIRONMENT_SETUP.md, FIREBASE_SETUP.md and CLOUDFLARE_R2_SETUP.md. The public site and local previews require no credentials. Select a file and click Upload to save the original to private R2 after verified sign-in. Reset only clears the workspace. Manage stored files from Saved Images. Saved Images requires verified login and private R2. Review SECURITY.md and DEPLOYMENT.md before release. AI generation, contact delivery and purchases remain disabled.
 
 ## Structure
 
@@ -20,8 +20,10 @@ Next.js App Router uses app/[page] for public pages, app/tools/[slug] for the 30
 
 ## Phase 2 tests
 
-Use Java 21 and the pinned local Firebase CLI. With ports 8080, 9099, 4569 and 3100 available, run **npx firebase emulators:start --only "auth,firestore" --project demo-autoclipp** in one terminal. Build with no live credentials and run **node scripts/test.mjs** in another. This starts a temporary Next server and S3rver, uses Edge and isolated demo identities, and writes disposable files under .local-tests. Stop the emulators with Ctrl+C. Run smoke.mjs separately as above.
+Use Java 21 and the pinned local Firebase CLI. With ports 8080, 9099, 4569 and 3100 available, run **npx firebase emulators:start --only "auth,firestore" --project demo-autoclipp** in one terminal. Build locally and run **node scripts/test.mjs** in another. This starts a temporary Next server and S3rver, uses Edge and isolated demo identities, and writes disposable files under .local-tests. Stop the emulators with Ctrl+C. Run smoke.mjs separately as above.
 
 ## Backend
 
 The modular Firebase client exchanges a recent ID token for a server session. lib/schema.ts defines the collection contracts. lib/server.ts handles permissions and credits. lib/r2.ts and lib/assets.ts authorize and validate uploads. The Node API is in app/api/[...path]/route.ts. The dashboard displays up to 25 recent records per history. Admin lists are limited to 100 records. Asset search filters loaded pages. Live billing and generation records require future integrations.
+
+The test server uses a separate APP_ORIGIN on port 3100. Keep that port free and never point the test script at live services. For a manual Google test open /login, choose Continue with Google, complete consent and reload /dashboard before logging out.

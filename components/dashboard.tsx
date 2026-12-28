@@ -106,6 +106,7 @@ export default function Dashboard() {
         <strong>{d.balance} credits</strong>
         <button onClick={() => select("Notifications")}>Notifications</button>
         <button onClick={() => select("Settings")}>{d.name}</button>
+        <span>{d.email}</span>
         {d.isAdmin && <Link href="/admin">Admin</Link>}
         <button onClick={() => logout().catch((e) => say(message(e)))}>
           Logout

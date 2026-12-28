@@ -34,17 +34,20 @@ export function Preview({ id }: { id: string }) {
     <>Loading…</>
   );
 }
-function Item({
+export function Item({
+  compact = false,
   file,
   type,
   max,
   refresh,
 }: {
   file: File;
+  compact?: boolean;
   type: string;
   max: number;
   refresh: () => void;
 }) {
+  const [asset, save] = useState("");
   const [progress, set] = useState(0),
     [status, say] = useState(""),
     [src, show] = useState("");
@@ -100,6 +103,7 @@ function Item({
       });
       say("Checking");
       await api("storage/complete-upload", { assetId: id });
+      save(id);
       say("Saved");
       refresh();
     } catch (e) {
@@ -116,17 +120,53 @@ function Item({
   }
   return (
     <article className="panel">
-      {src && (
+      {!compact && src && (
         <Image src={src} width={150} height={150} alt={file.name} unoptimized />
       )}
       {file.name}
+      {asset && compact && (
+        <>
+          <Preview id={asset} />
+          <div className="row">
+            <button
+              type="button"
+              onClick={() =>
+                api("storage/assets/" + asset + "/download")
+                  .then((d) => location.assign(d.url))
+                  .catch((e) => say(message(e)))
+              }
+            >
+              Download original
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (confirm("Delete saved image?"))
+                  api("storage/assets/" + asset, undefined, "DELETE")
+                    .then(() => {
+                      save("");
+                      say("");
+                    })
+                    .catch((e) => say(message(e)));
+              }}
+            >
+              Delete saved image
+            </button>
+          </div>
+        </>
+      )}
       <progress max={100} value={progress} />
       <span role="status">{status}</span>
       {status === "Uploading" ? (
-        <button onClick={() => control.current?.abort()}>Cancel</button>
+        <button type="button" onClick={() => control.current?.abort()}>
+          Cancel
+        </button>
       ) : (
+        !asset &&
         !["Saved", "Checking"].includes(status) && (
-          <Button onClick={send}>{status ? "Retry" : "Upload"}</Button>
+          <Button type="button" onClick={send}>
+            {status ? "Retry" : "Upload"}
+          </Button>
         )
       )}
     </article>

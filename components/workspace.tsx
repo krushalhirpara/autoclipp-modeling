@@ -1,21 +1,26 @@
 "use client";
 import { useState, useRef } from "react";
+import { Item } from "./assets";
 import Image from "next/image";
 import { UploadCloud } from "lucide-react";
 import { Button } from "./ui/button";
 import type { tools } from "@/lib/data";
 function Upload({
   label,
+  category,
   change,
 }: {
   label: string;
+  category: string;
   change: (ok: boolean) => void;
 }) {
+  const [chosen, choose] = useState<File>();
   const [src, set] = useState(""),
     [error, report] = useState(""),
     version = useRef(0);
   async function read(file?: File) {
     const n = ++version.current;
+    choose(undefined);
     change(false);
     set("");
     report("");
@@ -38,6 +43,7 @@ function Upload({
       reader.onload = () => {
         if (version.current === n) {
           set(String(reader.result));
+          choose(file);
           change(true);
         }
       };
@@ -48,41 +54,58 @@ function Upload({
     }
   }
   return (
-    <label
-      className="drop"
-      onDragOver={(e) => e.preventDefault()}
-      onDrop={(e) => {
-        e.preventDefault();
-        read(
-          e.dataTransfer.files.length === 1
-            ? e.dataTransfer.files[0]
-            : undefined,
-        );
-      }}
-    >
-      <UploadCloud />
-      {label}
-      <small>Drop or choose JPG, PNG, WebP · 20 MB max</small>
-      <input
-        className="sr-only"
-        type="file"
-        accept="image/png,image/jpeg,image/webp"
-        onChange={(e) => {
-          read(e.target.files?.[0]);
-          e.target.value = "";
+    <>
+      <label
+        className="drop"
+        onDragOver={(e) => e.preventDefault()}
+        onDrop={(e) => {
+          e.preventDefault();
+          read(
+            e.dataTransfer.files.length === 1
+              ? e.dataTransfer.files[0]
+              : undefined,
+          );
         }}
-      />
-      {src && (
-        <Image
-          unoptimized
-          src={src}
-          width={240}
-          height={240}
-          alt={label + " preview"}
+      >
+        <UploadCloud />
+        {label}
+        <small>Drop or choose JPG, PNG, WebP · 20 MB max</small>
+        <input
+          className="sr-only"
+          type="file"
+          accept="image/png,image/jpeg,image/webp"
+          onChange={(e) => {
+            read(e.target.files?.[0]);
+            e.target.value = "";
+          }}
         />
+        {src && (
+          <Image
+            unoptimized
+            src={src}
+            width={240}
+            height={240}
+            alt={label + " preview"}
+          />
+        )}
+        <span role="alert">{error}</span>
+      </label>
+      {chosen && (
+        <>
+          <small>
+            Local preview. Upload saves a private copy. Verified login
+            required.
+          </small>
+          <Item
+            compact
+            file={chosen}
+            type={category}
+            max={20971520}
+            refresh={() => {}}
+          />
+        </>
       )}
-      <span role="alert">{error}</span>
-    </label>
+    </>
   );
 }
 export default function Workspace({
@@ -112,6 +135,7 @@ export default function Workspace({
           }}
         >
           <Upload
+            category={["textile-designs", "model-images", "catalogues"][t.i]}
             label="Source image"
             change={(ok) => {
               set(ok);
@@ -119,7 +143,11 @@ export default function Workspace({
             }}
           />
           {t.i !== 2 && (
-            <Upload label="Reference image (optional)" change={refValid} />
+            <Upload
+              category="uploads"
+              label="Reference image (optional)"
+              change={refValid}
+            />
           )}
           <label>
             Prompt
@@ -164,7 +192,10 @@ export default function Workspace({
         </form>
         <aside className="panel">
           <h3>Result preview</h3>
-          <p>AI configuration required. No images are sent.</p>
+          <p>
+            AI configuration required. Uploads are saved in Dashboard under Saved
+            Images.
+          </p>
           <progress aria-label="Generation progress" value={0} max={100} />
           <div className="row">
             <Button disabled>Before / after</Button>

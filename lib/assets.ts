@@ -1,7 +1,16 @@
 import "server-only";
 import { z } from "zod";
 import { schemas, upload, id } from "./schema";
-import { doc, services, digest, now, fail, limit, log } from "./server";
+import {
+  recentDocs,
+  doc,
+  services,
+  digest,
+  now,
+  fail,
+  limit,
+  log,
+} from "./server";
 import * as r from "./r2";
 export const maxSize = () => limit("UPLOAD_MAX_MB", 20, 50) * 1048576;
 export const quota = () => limit("STORAGE_QUOTA_MB", 500) * 1048576;
@@ -153,14 +162,14 @@ export async function list(uid: string, url: URL) {
     .where("userId", "==", uid)
     .where("uploadStatus", "==", "ready");
   if (type) q = q.where("assetType", "==", type);
-  q = q.orderBy("createdAt", "desc");
+  let after;
   const cursor = url.searchParams.get("cursor");
   if (cursor) {
     const s = await doc("assets", id.parse(cursor)).get();
     if (s.get("userId") !== uid) fail("Invalid cursor");
-    q = q.startAfter(s);
+    after = s;
   }
-  const rows = (await q.limit(13).get()).docs;
+  const rows = await recentDocs(q, 13, after);
   return {
     items: rows.slice(0, 12).map((d) => {
       const a = d.data();
