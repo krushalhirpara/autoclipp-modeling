@@ -110,14 +110,26 @@ export async function catalog(admin = false) {
   const tools = registry.map((t) => {
     const c = config(t.slug, map.get(t.slug)),
       spec = providers[c.provider];
-    const available =
-      c.available && online && rules.daily > 0 && rules.budget > 0;
+    const supported = t.providers.includes(c.provider);
+    const reason = !supported
+      ? "No compatible provider configured for this tool."
+      : !c.enabled
+        ? "Generation is disabled for this tool."
+        : !c.available
+          ? "Provider activation is pending."
+          : rules.daily <= 0 || rules.budget <= 0
+            ? "Generation budget is not configured."
+            : !online
+              ? "Image worker offline."
+              : "";
+    const available = !reason;
     return {
       slug: t.slug,
       cost: c.cost,
       outputs: c.outputs,
       ratios: spec.ratios,
-      sizes: spec.sizes,
+      sizes: supported ? spec.sizes : [],
+      reason,
       maxInputs: limit("AI_MAX_INPUT_IMAGES", 4, 4),
       ...(admin ? c : {}),
       available,

@@ -31,7 +31,9 @@ async function response(r: Response) {
 }
 const gemini: Adapter = async (r) => {
   const result = await fetch(
-    "https://generativelanguage.googleapis.com/v1beta/interactions",
+    "https://generativelanguage.googleapis.com/v1beta/models/" +
+      r.model +
+      ":generateContent",
     {
       method: "POST",
       redirect: "error",
@@ -39,38 +41,45 @@ const gemini: Adapter = async (r) => {
       headers: {
         "Content-Type": "application/json",
         "x-goog-api-key": process.env.GEMINI_API_KEY!,
-        "Api-Revision": "2026-05-20",
       },
       body: JSON.stringify({
-        model: r.model,
-        store: false,
-        input: [
-          ...r.images.map((i) => ({
-            type: "image",
-            mime_type: i.mime,
-            data: i.bytes.toString("base64"),
-          })),
-          { type: "text", text: r.prompt },
+        contents: [
+          {
+            role: "user",
+            parts: [
+              ...r.images.map((i) => ({
+                inlineData: {
+                  mimeType: i.mime,
+                  data: i.bytes.toString("base64"),
+                },
+              })),
+              { text: r.prompt },
+            ],
+          },
         ],
-        response_format: {
-          type: "image",
-          mime_type: "image/png",
-          aspect_ratio: r.ratio,
-          image_size: r.size,
+        generationConfig: {
+          responseModalities: ["IMAGE"],
+          imageConfig: { aspectRatio: r.ratio, imageSize: r.size },
         },
       }),
     },
   );
   const data = await response(result);
-  type Part = { type: string; data?: string; mime_type?: string };
-  const image = data.steps
-    ?.filter((step: { type: string }) => step.type === "model_output")
-    .flatMap((step: { content: Part[] }) => step.content)
-    .find((part: Part) => part.type === "image");
-  if (!image?.data || image.mime_type !== "image/png") throw Error("NO_IMAGE");
+  type Part = {
+    thought?: boolean;
+    inlineData?: { data: string; mimeType: string };
+  };
+  const image = data.candidates?.[0]?.content?.parts?.find(
+    (part: Part) => !part.thought && part.inlineData,
+  )?.inlineData;
+  if (
+    !image?.data ||
+    !providers.gemini.formats.some((f) => image.mimeType === "image/" + f)
+  )
+    throw Error("NO_IMAGE");
   return {
     bytes: Buffer.from(image.data, "base64"),
-    requestId: data.id ?? null,
+    requestId: data.responseId ?? null,
     actualCost: null,
   };
 };

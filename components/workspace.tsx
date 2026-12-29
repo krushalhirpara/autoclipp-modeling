@@ -146,6 +146,7 @@ type Offer = {
   outputs: number;
   ratios: string[];
   sizes: string[];
+  reason: string;
   maxInputs: number;
 };
 function Result({
@@ -310,7 +311,7 @@ export default function Workspace({ tool }: { tool: (typeof tools)[number] }) {
         !data.verified
           ? "Verify your email and sign in again."
           : !offer?.available
-            ? "Generation unavailable. Provider setup or administrator activation required."
+            ? offer?.reason || "Generation unavailable."
             : "",
       );
       if (data.verified) {
@@ -363,6 +364,7 @@ export default function Workspace({ tool }: { tool: (typeof tools)[number] }) {
       chosen.some((v) => ["Back", "Left side", "Right side"].includes(v))
         ? 2
         : t.required;
+  const sizes = offer?.sizes ?? t.resolutions;
   const total = count * (offer?.cost ?? t.creditCost);
   const disabled =
     busy ||
@@ -505,9 +507,13 @@ export default function Workspace({ tool }: { tool: (typeof tools)[number] }) {
               </label>
               <label>
                 Native resolution
-                <select name="size" disabled={!offer?.available}>
-                  {offer?.available ? (
-                    offer.sizes.map((v) => <option key={v}>{v}</option>)
+                <select name="size" disabled={!sizes.length}>
+                  {sizes.length ? (
+                    sizes.map((v) => (
+                      <option key={v} value={v}>
+                        {v === "512" ? "512 px" : v}
+                      </option>
+                    ))
                   ) : (
                     <option>Unavailable</option>
                   )}
@@ -579,7 +585,20 @@ export default function Workspace({ tool }: { tool: (typeof tools)[number] }) {
             </div>
           </fieldset>
           <div role="status">
-            {msg || ((balance ?? 0) < total ? "Insufficient credits" : "")}
+            {msg ||
+              (active
+                ? "Generation in progress."
+                : (balance ?? 0) < total
+                  ? "Insufficient credits"
+                  : Object.values(inputs).includes("pending")
+                    ? "Finish or remove pending uploads."
+                    : ids.length < needed
+                      ? "Upload the required images."
+                      : !ids.length && !prompt.trim()
+                        ? "Enter a prompt or upload an image."
+                        : !consent
+                          ? "Confirm image rights and consent to continue."
+                          : "")}
           </div>
         </form>
         <aside className="panel">

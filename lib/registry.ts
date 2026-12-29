@@ -2,8 +2,20 @@ import { tools, studios } from "./data";
 export const providers = {
   gemini: {
     model: "gemini-3.1-flash-image",
-    sizes: ["1K", "2K", "4K"],
-    ratios: ["1:1", "4:5", "3:2", "2:3", "16:9", "9:16"],
+    sizes: ["1K", "512", "2K", "4K"],
+    ratios: [
+      "1:1",
+      "4:5",
+      "3:2",
+      "2:3",
+      "16:9",
+      "9:16",
+      "3:4",
+      "4:3",
+      "5:4",
+      "1:4",
+      "4:1",
+    ],
     formats: ["png", "jpeg", "webp"],
     capabilities: ["generate", "edit", "multi-reference"],
   },
@@ -176,7 +188,7 @@ export const registry = tools.map((t, n) => {
                 ? "edit"
                 : "generate",
     ratios: providers.gemini.ratios,
-    resolutions: providers.gemini.sizes,
+    resolutions: supported.length ? providers[supported[0]].sizes : [],
     creditCost: 1,
     maxOutputs: 4,
     enabled: false,

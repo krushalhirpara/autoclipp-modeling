@@ -185,6 +185,23 @@ try {
       ),
       200,
     );
+    await p.goto(base + "/tools/ai-virtual-try-on");
+    await p
+      .getByText("Generation is disabled for this tool.", { exact: true })
+      .waitFor({ timeout: 15000 });
+    const sizes = p.locator("select[name=size]");
+    for (const value of ["512", "1K", "2K", "4K"]) {
+      await sizes.selectOption(value);
+      assert.equal(await sizes.inputValue(), value);
+    }
+    assert.ok(
+      await p
+        .getByRole("button", { name: "Generate", exact: true })
+        .isDisabled(),
+    );
+    console.log(
+      "Authenticated Virtual Try-On resolution selection and disabled gate PASS",
+    );
     for (const route of ["/dashboard", "/admin"]) {
       await p.goto(base + route);
       await p
@@ -212,7 +229,14 @@ try {
   const catalog = await api("ai/tools", undefined, admin);
   assert.equal(catalog.tools.length, 30);
   assert.ok(catalog.tools.every((t) => !t.available));
-  console.log("AI admin and disabled gates PASS");
+  const tryOn = catalog.tools.find((t) => t.slug === "ai-virtual-try-on");
+  assert.deepEqual(tryOn.sizes, ["1K", "512", "2K", "4K"]);
+  assert.ok(tryOn.reason);
+  assert.deepEqual(
+    catalog.tools.find((t) => t.slug === "ai-product-video").sizes,
+    [],
+  );
+  console.log("AI admin, resolutions and disabled gates PASS");
   const adjustment = { uid, type: "deduct", amount: 4, key: randomUUID() };
   await Promise.all([1, 2].map(() => api("admin/credits", adjustment, admin)));
   assert.equal((await api("credits", undefined, admin)).wallet.balance, 1);
