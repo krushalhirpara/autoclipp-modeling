@@ -113,15 +113,17 @@ export async function catalog(admin = false) {
     const supported = t.providers.includes(c.provider);
     const reason = !supported
       ? "No compatible provider configured for this tool."
-      : !c.enabled
-        ? "Generation is disabled for this tool."
-        : !c.available
-          ? "Provider activation is pending."
-          : rules.daily <= 0 || rules.budget <= 0
-            ? "Generation budget is not configured."
-            : !online
-              ? "Image worker offline."
-              : "";
+      : !demo() && process.env.AI_GENERATION_ENABLED !== "true"
+        ? "Live generation is off. Your uploads are saved without spending credits."
+        : !c.enabled
+          ? "Generation is disabled for this tool."
+          : !c.available
+            ? "Provider activation is pending."
+            : rules.daily <= 0 || rules.budget <= 0
+              ? "Generation budget is not configured."
+              : !online
+                ? "Image worker offline."
+                : "";
     const available = !reason;
     return {
       slug: t.slug,
@@ -422,8 +424,13 @@ export async function aiRoute(
       )
         fail("Unsupported model or tool");
       const batch = services().db.batch();
-      batch.set(doc("aiConfig", b.slug), b.settings);
-      batch.set(doc("settings", "aiLimits"), b.rules);
+      batch.set(doc("aiConfig", b.slug), b.settings, { merge: true });
+      batch.set(
+        doc("aiTools", b.slug),
+        { creditCost: b.settings.cost, isActive: b.settings.enabled },
+        { merge: true },
+      );
+      batch.set(doc("settings", "aiLimits"), b.rules, { merge: true });
       await batch.commit();
       return true;
     }

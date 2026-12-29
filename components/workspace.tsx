@@ -21,6 +21,7 @@ function Upload({
   const [src, set] = useState(""),
     [error, report] = useState(""),
     version = useRef(0);
+  const [selection, mark] = useState(0);
   async function read(file?: File) {
     const n = ++version.current;
     choose(undefined);
@@ -47,6 +48,7 @@ function Upload({
       reader.onload = () => {
         if (version.current === n) {
           set(String(reader.result));
+          mark(n);
           choose(file);
         }
       };
@@ -57,7 +59,7 @@ function Upload({
     }
   }
   return (
-    <>
+    <div className="studio-input">
       <label
         className="drop"
         onDragOver={(e) => e.preventDefault()}
@@ -72,10 +74,7 @@ function Upload({
       >
         <UploadCloud />
         {label}
-        <small>
-          Drop or choose JPG, PNG, WebP · 20 MB max. Signed-in, verified
-          accounts automatically save images privately.
-        </small>
+        <small>{chosen ? "Choose another" : "Drop or select an image"}</small>
         <input
           className="sr-only"
           type="file"
@@ -98,10 +97,6 @@ function Upload({
       </label>
       {chosen && (
         <>
-          <small>
-            Remove image clears this selection only. Saved files stay in your
-            dashboard.
-          </small>
           <button
             type="button"
             onClick={() => {
@@ -116,7 +111,9 @@ function Upload({
           </button>
           <Item
             compact
-            onSaved={change}
+            onSaved={(id) => {
+              if (version.current === selection) change(id);
+            }}
             file={chosen}
             type={category}
             max={20971520}
@@ -124,7 +121,7 @@ function Upload({
           />
         </>
       )}
-    </>
+    </div>
   );
 }
 type Job = {
@@ -437,37 +434,45 @@ export default function Workspace({ tool }: { tool: (typeof tools)[number] }) {
           }}
         >
           <fieldset disabled={!!active || busy}>
-            {Array.from(
-              {
-                length: Math.min(
-                  offer?.maxInputs ?? 4,
-                  1 + t.optionalReferences,
+            <small>
+              JPG, PNG or WebP up to 20 MB. Verified uploads save privately.
+              Removing a selection keeps the saved file.
+            </small>
+            <div className="studio-pair">
+              {Array.from(
+                {
+                  length: Math.min(
+                    offer?.maxInputs ?? 4,
+                    1 + t.optionalReferences,
+                  ),
+                },
+                (_, i) => (
+                  <Upload
+                    key={i}
+                    category={
+                      i
+                        ? "uploads"
+                        : ["textile-designs", "model-images", "catalogues"][t.i]
+                    }
+                    label={
+                      (i
+                        ? t.tryOn
+                          ? "Reference model"
+                          : t.catalog
+                            ? "Product reference " + i
+                            : "Reference image"
+                        : t.i === 1
+                          ? "Source garment"
+                          : "Source image") +
+                      (i < needed ? " (required)" : " (optional)")
+                    }
+                    change={(value) =>
+                      select((old) => ({ ...old, [i]: value }))
+                    }
+                  />
                 ),
-              },
-              (_, i) => (
-                <Upload
-                  key={i}
-                  category={
-                    i
-                      ? "uploads"
-                      : ["textile-designs", "model-images", "catalogues"][t.i]
-                  }
-                  label={
-                    (i
-                      ? t.tryOn
-                        ? "Reference model"
-                        : t.catalog
-                          ? "Product reference " + i
-                          : "Reference image"
-                      : t.i === 1
-                        ? "Source garment"
-                        : "Source image") +
-                    (i < needed ? " (required)" : " (optional)")
-                  }
-                  change={(value) => select((old) => ({ ...old, [i]: value }))}
-                />
-              ),
-            )}
+              )}
+            </div>
             <label>
               Creative direction
               <textarea

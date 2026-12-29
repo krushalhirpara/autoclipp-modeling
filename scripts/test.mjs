@@ -17,6 +17,10 @@ const projectId = "demo-autoclipp",
   base = "http://127.0.0.1:3100";
 Object.assign(process.env, {
   FIREBASE_PROJECT_ID: projectId,
+  AI_TEST_ONLY: "yes",
+  GEMINI_API_KEY: "",
+  OPENAI_API_KEY: "",
+  AI_GENERATION_ENABLED: "false",
   FIREBASE_AUTH_EMULATOR_HOST: "127.0.0.1:9099",
   FIRESTORE_EMULATOR_HOST: "127.0.0.1:8080",
   NEXT_PUBLIC_APP_URL: base,
@@ -37,6 +41,20 @@ const server = new S3rver({
   silent: true,
   directory: dir,
   configureBuckets: [{ name: "demo-bucket" }],
+});
+// Let Chromium send the original file bytes to the local S3 endpoint.
+server.middleware.unshift(async (ctx, next) => {
+  if (ctx.get("origin") === base) {
+    ctx.set("Access-Control-Allow-Origin", base);
+    ctx.set("Access-Control-Allow-Methods", "PUT, GET, HEAD");
+    ctx.set("Access-Control-Allow-Headers", "content-type");
+    if (ctx.method === "OPTIONS") {
+      ctx.status = 204;
+      return;
+    }
+    delete ctx.req.headers.origin;
+  }
+  await next();
 });
 await server.run();
 const rules = await initializeTestEnvironment({
@@ -162,6 +180,10 @@ try {
   await getAuth(app).setCustomUserClaims(uid, { admin: true });
   const admin = await login();
   await api("admin", undefined, admin);
+  const trySlug = "ai-virtual-try-on";
+  const rule = db.doc("aiConfig/" + trySlug);
+  await rule.delete();
+  await db.doc("settings/aiWorker").delete();
   const browser = await chromium.launch({ channel: "msedge" });
   try {
     const p = await browser.newPage();
@@ -201,6 +223,80 @@ try {
     );
     console.log(
       "Authenticated Virtual Try-On resolution selection and disabled gate PASS",
+    );
+
+    const config = {
+      slug: trySlug,
+      settings: {
+        provider: "gemini",
+        model: "gemini-3.1-flash-image",
+        enabled: true,
+        cost: 1,
+        outputs: 1,
+      },
+      rules: { daily: 5, budget: 1, concurrent: 1 },
+    };
+    // Isolate the local daily usage fixture from previous worker tests.
+    assert.equal(process.env.FIRESTORE_EMULATOR_HOST, "127.0.0.1:8080");
+    await db
+      .doc("aiUsage/" + new Date().toISOString().slice(0, 10))
+      .set({ estimatedMilliUSD: 0 });
+    await api("ai/manage", config, admin);
+    await db.doc("settings/aiWorker").set({ until: Date.now() + 120000 });
+    await p.reload({ waitUntil: "networkidle" });
+    const generate = p.getByRole("button", { name: "Generate", exact: true });
+    const files = p.locator("input[type=file]");
+    const uploads = [];
+    p.on("response", async (response) => {
+      if (response.url().endsWith("/complete-upload") && response.ok())
+        uploads.push((await response.json()).data.assetId);
+    });
+    for (let i = 0; i < 2; i++)
+      await files.nth(i).setInputFiles("public/" + i + ".webp");
+    await p
+      .getByText(/Upload successful/)
+      .nth(1)
+      .waitFor({ timeout: 18000 })
+      .catch(async (e) => {
+        console.log(
+          await p.locator(".studio-input [role=status]").allTextContents(),
+        );
+        throw e;
+      });
+    assert.equal(await p.locator(".studio-input img").count(), 2);
+    assert.ok(await generate.isDisabled());
+    await p.getByRole("checkbox").check();
+    await p
+      .locator("button:enabled")
+      .filter({ hasText: /^Generate$/ })
+      .waitFor({ timeout: 6000 });
+    assert.ok(await generate.isEnabled());
+    for (const width of [320, 390, 768, 1440]) {
+      await p.setViewportSize({ width, height: 900 });
+      assert.ok(
+        await p.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+        "studio width " + width,
+      );
+    }
+    const result = p.waitForResponse(
+      (r) => r.url().endsWith("/api/ai/generate"),
+      { timeout: 8000 },
+    );
+    await generate.click();
+    const res = await result;
+    assert.equal(res.status(), 200);
+    const job = (await res.json()).data.generationId;
+    assert.equal((await api("credits", undefined, admin)).wallet.balance, 4);
+    await api("ai/generations/" + job + "/cancel", {}, admin);
+    assert.equal((await api("credits", undefined, admin)).wallet.balance, 5);
+    for (const asset of uploads)
+      await api("storage/assets/" + asset, undefined, admin, 200, "DELETE");
+    await db.doc("settings/aiWorker").delete();
+    await rule.delete();
+    console.log(
+      "PASS two previews, consent, enabled Generate, queue, reserve, cancellation and refund",
     );
     for (const route of ["/dashboard", "/admin"]) {
       await p.goto(base + route);

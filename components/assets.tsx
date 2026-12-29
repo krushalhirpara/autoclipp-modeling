@@ -55,6 +55,7 @@ export function Item({
     [src, show] = useState("");
   const control = useRef<AbortController | null>(null);
   useEffect(() => {
+    if (compact) return () => control.current?.abort();
     const url = URL.createObjectURL(file);
     const image = new window.Image();
     image.onload = () => show(url);
@@ -64,7 +65,7 @@ export function Item({
       URL.revokeObjectURL(url);
       control.current?.abort();
     };
-  }, [file]);
+  }, [file, compact]);
 
   const start = useEffectEvent(() => {
     void send();
@@ -151,7 +152,6 @@ export function Item({
       {file.name}
       {asset && compact && (
         <>
-          <Preview id={asset} />
           <div className="row">
             <button
               type="button"
@@ -166,7 +166,7 @@ export function Item({
           </div>
         </>
       )}
-      {status && (
+      {status && !asset && (
         <progress aria-label="Upload progress" max={100} value={progress} />
       )}
       <div role="status">
