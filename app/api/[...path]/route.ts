@@ -1,3 +1,4 @@
+import { aiRoute } from "@/lib/jobs";
 import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { z } from "zod";
@@ -79,11 +80,24 @@ async function handle(
       jar.set(cookieName, session, cookieOptions);
       return ok(true);
     }
+    if (route === "GET session") {
+      const user = await identity().catch(() => null);
+      return ok(
+        user
+          ? {
+              name: user.profile.fullName,
+              balance: (await doc("wallets", user.uid).get()).get("balance"),
+            }
+          : null,
+      );
+    }
     const { uid, profile, verified, isAdmin } = await identity(
       path[0] === "admin",
     );
     const { db } = services();
     if (req.method !== "GET") await throttle(uid, "writes", 60);
+    if (path[0] === "ai")
+      return ok(await aiRoute(route, path, uid, verified, isAdmin, body));
     const recent = async (c: string) =>
       (await recentDocs(db.collection(c).where("userId", "==", uid), 25)).map(
         (d) => ({

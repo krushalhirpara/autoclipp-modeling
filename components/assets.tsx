@@ -36,6 +36,7 @@ export function Preview({ id }: { id: string }) {
 }
 export function Item({
   compact = false,
+  onSaved,
   file,
   type,
   max,
@@ -43,6 +44,7 @@ export function Item({
 }: {
   file: File;
   compact?: boolean;
+  onSaved?: (id: string) => void;
   type: string;
   max: number;
   refresh: () => void;
@@ -126,6 +128,7 @@ export function Item({
       say("Checking");
       await api("storage/complete-upload", { assetId: id });
       save(id);
+      onSaved?.(id);
       say("Saved");
       refresh();
     } catch (e) {

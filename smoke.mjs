@@ -33,8 +33,8 @@ try {
   await p.locator(".card").first().click();
   await p.locator("input[type=file]").first().setInputFiles("public/0.webp");
   await p.locator(".drop img").waitFor();
-  await p.getByText("Generate", { exact: true }).click();
-  await p.getByText(/Connect an AI provider/).waitFor();
+  assert.ok(await p.getByText("Generate", { exact: true }).isDisabled());
+  await p.getByText(/Upload failed/).waitFor();
   await p.getByText("Reset", { exact: true }).click();
   assert.equal(await p.locator(".drop img").count(), 0);
   await p.setViewportSize({ width: 320, height: 800 });

@@ -38,3 +38,8 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
 
 <!-- END:nextjs-agent-upgrade -->
+
+## Phase 3 generation
+
+- Keep the public registry in lib/registry.ts, transactional admission and settlement in lib/jobs.ts and durable claims in lib/worker.ts. Do not retry uncertain payments or generation calls. Never run the billed canary automatically.
+- Check current official API docs before changing model capabilities. Keep untested tools off. Preserve private asset ownership and billing limits. No Razorpay processing yet.

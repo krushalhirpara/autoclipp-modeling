@@ -450,3 +450,77 @@ main > .wrap {
   white-space: normal;
   overflow-wrap: anywhere;
 }
+
+.studio .panel {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.studio fieldset {
+  min-width: 0;
+}
+.studio input[type="checkbox"] {
+  display: inline-block;
+  width: auto;
+  margin-right: 8px;
+  accent-color: #7c3aed;
+}
+.studio progress,
+.account progress {
+  accent-color: #7c3aed;
+  width: 100%;
+}
+.studio .drop {
+  margin-top: 14px;
+}
+.studio .split .split {
+  gap: 10px;
+}
+.studio aside img {
+  border-radius: 12px;
+}
+.studio aside img:fullscreen {
+  object-fit: contain;
+  background: #111827;
+}
+.dash button[aria-pressed="true"] {
+  color: #7c3aed;
+  background: #f3efff;
+  border-radius: 8px;
+}
+.dash aside button {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 9px;
+}
+.account .panel {
+  min-width: 0;
+}
+
+.profile {
+  position: relative;
+  padding: 0;
+  border: 0;
+  max-width: 25%;
+  color: #7c3aed;
+}
+.profile summary {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.profile .panel {
+  position: absolute;
+  right: 0;
+  top: 36px;
+  display: grid;
+  gap: 14px;
+  width: 190px;
+  box-shadow: 0 8px 20px #11182716;
+}
+.account .panel img {
+  object-fit: contain;
+}
+.dash > aside {
+  flex-shrink: 0;
+}

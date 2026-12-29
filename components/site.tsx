@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Image from "next/image";
 import {
   Menu,
@@ -16,6 +16,15 @@ import { motion } from "framer-motion";
 import { tools, studios } from "@/lib/data";
 import { Button } from "./ui/button";
 export function Header() {
+  const [member, show] = useState<{ name: string; balance: number } | null>(
+    null,
+  );
+  useEffect(() => {
+    fetch("/api/session", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((r) => show(r.data))
+      .catch(() => show(null));
+  }, []);
   const [open, set] = useState(false),
     [mega, toggle] = useState(false);
   return (
@@ -74,18 +83,37 @@ export function Header() {
           <Link href="/tools?s=0">Textile Studio</Link>
           <Link href="/tools?s=1">Model Studio</Link>
           <Link href="/pricing">Pricing</Link>
-          <Link className="mobile" href="/login">
-            Login
-          </Link>
+          {!member && (
+            <Link className="mobile" href="/login">
+              Login
+            </Link>
+          )}
         </nav>
-        <Link className="login" href="/login">
-          Login
-        </Link>
-        <Button asChild>
-          <Link href="/signup">
-            Get Started <ArrowRight size={17} />
-          </Link>
-        </Button>
+        {member ? (
+          <details className="profile">
+            <summary>{member.name}</summary>
+            <div className="panel">
+              <strong>{member.balance} credits</strong>
+              <Link href="/dashboard">Dashboard</Link>
+              <Link href="/dashboard?tab=saved">Saved images</Link>
+              <Link href="/dashboard?tab=settings">Settings</Link>
+              <button onClick={() => import("./auth").then((a) => a.logout())}>
+                Sign out
+              </button>
+            </div>
+          </details>
+        ) : (
+          <>
+            <Link className="login" href="/login">
+              Login
+            </Link>
+            <Button asChild>
+              <Link href="/signup">
+                Get Started <ArrowRight size={17} />
+              </Link>
+            </Button>
+          </>
+        )}
         <button
           className="mobile"
           aria-label="Navigation"

@@ -68,7 +68,13 @@ export async function owned(uid: string, key: string, admin = false) {
   const a = schemas.assets.parse(d);
   if (
     a.bucketName !== r.bucket() ||
-    a.objectKey !== r.key(a.userId, a.assetType, key)
+    a.objectKey !==
+      r.key(
+        a.userId,
+        a.assetType,
+        key,
+        a.generationId ?? a.projectId ?? undefined,
+      )
   )
     fail("Storage configuration mismatch", 409);
   return a;
@@ -93,13 +99,41 @@ export async function erase(a: r.Asset, pendingOnly = false) {
     return true;
   });
   if (!proceed) return;
-  await Promise.all([r.remove(a.objectKey), r.remove(r.temporary(a))]);
+  if (a.assetType === "generations" && a.generationId) {
+    const job = doc("generations", a.generationId);
+    if ((await job.get()).get("archiveSize")) {
+      await r.remove(
+        r.key(a.userId, "generations", "catalogue", a.generationId) + ".zip",
+      );
+      await db.runTransaction(async (tx) => {
+        const [j, p] = await tx.getAll(job, profile);
+        const size = j.get("archiveSize");
+        if (size && j.get("userId") === a.userId) {
+          tx.update(job, { archiveSize: 0 });
+          tx.update(profile, {
+            storageBytes: Math.max(0, p.get("storageBytes") - size),
+            updatedAt: now(),
+          });
+        }
+      });
+    }
+  }
+  await Promise.all([
+    r.remove(a.objectKey),
+    r.remove(r.temporary(a)),
+    ...(a.assetType === "generations"
+      ? [".preview", ".thumb"].map((x) => r.remove(a.objectKey + x))
+      : []),
+  ]);
   await db.runTransaction(async (t) => {
     const [d, p] = await t.getAll(ref, profile);
     if (!d.exists) return;
     if (p.exists)
       t.update(profile, {
-        storageBytes: Math.max(0, (p.get("storageBytes") || 0) - a.fileSize),
+        storageBytes: Math.max(
+          0,
+          (p.get("storageBytes") || 0) - (a.storageSize ?? a.fileSize),
+        ),
         updatedAt: now(),
       });
     t.delete(ref);

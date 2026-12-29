@@ -1,6 +1,20 @@
 "use client";
 import { useEffect, useState } from "react";
-import { PanelLeft } from "lucide-react";
+import {
+  Home,
+  Search,
+  Layers,
+  Camera,
+  ShoppingBag,
+  Folder,
+  History as Clock,
+  Image as Photo,
+  Coins,
+  Receipt,
+  Settings,
+  HelpCircle,
+  PanelLeft,
+} from "lucide-react";
 import Link from "next/link";
 import {
   sendEmailVerification,
@@ -67,6 +81,7 @@ function History({ rows }: { rows: Row[] }) {
   );
 }
 export default function Dashboard() {
+  const [images, save] = useState<string[]>([]);
   const [open, set] = useState(true),
     [tab, select] = useState("Overview"),
     [d, show] = useState<Data>(),
@@ -78,6 +93,16 @@ export default function Dashboard() {
   }
   useEffect(() => {
     refresh();
+    api("storage/assets")
+      .then((r) =>
+        save(r.items.slice(0, 3).map((a: { assetId: string }) => a.assetId)),
+      )
+      .catch((e) => say(message(e)));
+    const page = new URLSearchParams(location.search).get("tab");
+    if (page)
+      queueMicrotask(() =>
+        select(page === "saved" ? "Saved Images" : "Settings"),
+      );
   }, []);
   async function perform(fn: () => Promise<unknown>, result: string) {
     try {
@@ -148,11 +173,32 @@ export default function Dashboard() {
               "Billing",
               "Settings",
               "Help and Support",
-            ].map((t) => (
-              <button key={t} onClick={() => select(t)}>
-                {t}
-              </button>
-            ))}
+            ].map((t, i) => {
+              const Icon = [
+                Home,
+                Search,
+                Layers,
+                Camera,
+                ShoppingBag,
+                Folder,
+                Clock,
+                Photo,
+                Coins,
+                Receipt,
+                Settings,
+                HelpCircle,
+              ][i];
+              return (
+                <button
+                  aria-pressed={tab === t}
+                  key={t}
+                  onClick={() => select(t)}
+                >
+                  <Icon size={17} />
+                  {t}
+                </button>
+              );
+            })}
           </aside>
         )}
         <div className="flex-1">
@@ -170,11 +216,33 @@ export default function Dashboard() {
                   </strong>
                 ))}
               </div>
-              <p>
-                {(d.used / 1048576).toFixed(2)} / {d.quota / 1048576} MB
-                reserved
-              </p>
+              <div className="panel my-4">
+                <strong>{d.balance} available credits</strong>
+                <progress
+                  aria-label="Storage used"
+                  max={d.quota}
+                  value={d.used}
+                />
+                <p>
+                  {(d.used / 1048576).toFixed(2)} / {d.quota / 1048576} MB
+                  reserved
+                </p>
+              </div>
               <Directory popular />
+              <h2>Recent generations</h2>
+              <History rows={d.history.slice(0, 3)} />
+              <h2>Recent projects</h2>
+              <History rows={d.saved.slice(0, 3)} />
+              <h2>Latest images</h2>
+              {images.length ? (
+                <div className="grid3">
+                  {images.map((id) => (
+                    <Preview key={id} id={id} />
+                  ))}
+                </div>
+              ) : (
+                <p>No images yet.</p>
+              )}
               <h2>Recent activity</h2>
               <History rows={d.activity} />
             </>

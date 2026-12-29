@@ -1,0 +1,7 @@
+# Cost and credit policy
+
+Default tool cost is one integer credit per output, pending administrator pricing approval. Server configuration is authoritative. Ordinary uploads do not enter the generation ledger. A stale price is rejected before reservation. Allocation reserves the entire request and limits active jobs. Settlement atomically updates the wallet, ledger, queue and job state. Captures do not debit twice.
+
+AI_DAILY_GENERATION_LIMIT is an output count per user per UTC day. AI_DAILY_PROVIDER_BUDGET is an estimated platform-wide USD cap per UTC day. Both default to zero. Positive settings are required. Reservations count toward these conservative daily limits even after cancellation or failure. AI_MAX_CONCURRENT_GENERATIONS_PER_USER defaults to two. AI_MAX_INPUT_IMAGES and AI_MAX_OUTPUTS_PER_REQUEST default to four. The timeout applies per output.
+
+Google's [standard pricing](https://ai.google.dev/gemini-api/docs/pricing) lists USD 0.067, 0.101 and 0.151 per 1K, 2K and 4K generated image. The planner adds a USD 0.010 buffer and USD 0.005 per input per output. OpenAI uses a planning allowance of USD 0.060 plus those buffers. Check [OpenAI pricing](https://developers.openai.com/api/docs/pricing) before activation. These estimates are not invoices or hard external spending guarantees. The provider cost field remains null when no billed amount is supplied. Apply provider-side quotas and spending controls. Never assume missing costs are zero.

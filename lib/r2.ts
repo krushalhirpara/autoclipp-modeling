@@ -128,3 +128,13 @@ export async function verify(a: Asset) {
     .catch(() => fail("Corrupt image"));
   return { bytes, width: info.width, height: info.height };
 }
+
+export const catalogueLink = (uid: string, jid: string) =>
+  getSignedUrl(
+    r2(),
+    new GetObjectCommand({
+      ...params(key(uid, "generations", "catalogue", jid) + ".zip"),
+      ResponseContentDisposition: "attachment; filename=catalogue.zip",
+    }),
+    { expiresIn: expiry() },
+  );

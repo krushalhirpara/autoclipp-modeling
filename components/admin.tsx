@@ -1,4 +1,5 @@
 "use client";
+import Manage from "./manage";
 import { api, message } from "@/lib/client";
 import { useEffect, useState } from "react";
 type Data = {
@@ -32,6 +33,7 @@ export default function Admin() {
   return (
     <section className="wrap">
       <h1>Administration</h1>
+      <Manage />
       <p role="status">{msg}</p>
       {data && (
         <>

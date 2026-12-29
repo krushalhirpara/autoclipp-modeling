@@ -207,6 +207,12 @@ try {
     await browser.close();
   }
   console.log("Protected screens PASS");
+  await api("ai/providers/status", undefined, session, 403);
+  await api("ai/providers/status", undefined, admin);
+  const catalog = await api("ai/tools", undefined, admin);
+  assert.equal(catalog.tools.length, 30);
+  assert.ok(catalog.tools.every((t) => !t.available));
+  console.log("AI admin and disabled gates PASS");
   const adjustment = { uid, type: "deduct", amount: 4, key: randomUUID() };
   await Promise.all([1, 2].map(() => api("admin/credits", adjustment, admin)));
   assert.equal((await api("credits", undefined, admin)).wallet.balance, 1);

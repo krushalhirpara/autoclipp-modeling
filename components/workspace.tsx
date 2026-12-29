@@ -1,5 +1,8 @@
 "use client";
-import { useState, useRef } from "react";
+import { registry, views } from "@/lib/registry";
+import { api, message } from "@/lib/client";
+import Link from "next/link";
+import { useEffect, useCallback, useState, useRef } from "react";
 import { Item } from "./assets";
 import Image from "next/image";
 import { UploadCloud } from "lucide-react";
@@ -12,7 +15,7 @@ function Upload({
 }: {
   label: string;
   category: string;
-  change: (ok: boolean) => void;
+  change: (ok: string) => void;
 }) {
   const [chosen, choose] = useState<File>();
   const [src, set] = useState(""),
@@ -21,7 +24,7 @@ function Upload({
   async function read(file?: File) {
     const n = ++version.current;
     choose(undefined);
-    change(false);
+    change("pending");
     set("");
     report("");
     if (
@@ -45,7 +48,6 @@ function Upload({
         if (version.current === n) {
           set(String(reader.result));
           choose(file);
-          change(true);
         }
       };
       reader.onerror = () => report("Cannot read file");
@@ -107,13 +109,14 @@ function Upload({
               choose(undefined);
               set("");
               report("");
-              change(category === "uploads");
+              change("");
             }}
           >
             Remove image
           </button>
           <Item
             compact
+            onSaved={change}
             file={chosen}
             type={category}
             max={20971520}
@@ -124,105 +127,530 @@ function Upload({
     </>
   );
 }
-export default function Workspace({
-  tool: t,
+type Job = {
+  archiveSize?: number;
+  generationId: string;
+  toolId: string;
+  status: string;
+  safeErrorMessage?: string;
+  outputAssetIds: string[];
+  inputAssetIds: string[];
+  actualResolution: string[];
+  chargedCredits: number;
+  errorCode?: string;
+};
+type Offer = {
+  slug: string;
+  cost: number;
+  available: boolean;
+  outputs: number;
+  ratios: string[];
+  sizes: string[];
+  maxInputs: number;
+};
+function Result({
+  job,
+  tile,
+  catalog,
 }: {
-  tool: (typeof tools)[number];
+  job: Job;
+  tile: boolean;
+  catalog: boolean;
 }) {
-  const [ready, set] = useState(false),
-    [valid, refValid] = useState(true),
-    [msg, say] = useState(""),
-    [key, reset] = useState(0);
+  const [urls, set] = useState<string[]>([]),
+    [before, original] = useState(""),
+    [error, say] = useState("");
+  const ids = job.outputAssetIds.join(","),
+    first = job.inputAssetIds[0];
+  useEffect(() => {
+    let active = true;
+    if (!ids) return;
+    Promise.all(
+      ids
+        .split(",")
+        .map((id) => api("storage/assets/" + id).then((d) => d.url)),
+    )
+      .then((u) => {
+        if (active) set(u);
+      })
+      .catch(() => say("An output is unavailable or deleted."));
+    if (first)
+      api("storage/assets/" + first)
+        .then((d) => {
+          if (active) original(d.url);
+        })
+        .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [ids, first]);
+  async function download(index?: number) {
+    try {
+      if (index !== undefined) {
+        location.assign(
+          (
+            await api(
+              "storage/assets/" + job.outputAssetIds[index] + "/download",
+            )
+          ).url,
+        );
+        return;
+      }
+      if (job.archiveSize) {
+        location.assign(
+          (await api("ai/generations/" + job.generationId + "/archive")).url,
+        );
+        return;
+      }
+      const files: Record<string, Uint8Array> = {};
+      for (const [i, id] of job.outputAssetIds.entries()) {
+        const response = await fetch((await api("storage/assets/" + id)).url);
+        if (!response.ok) throw Error();
+        files["view-" + (i + 1) + ".png"] = new Uint8Array(
+          await response.arrayBuffer(),
+        );
+      }
+      const { zipSync } = await import("fflate");
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(
+        new Blob([new Uint8Array(zipSync(files, { level: 0 }))], {
+          type: "application/zip",
+        }),
+      );
+      a.download = "catalogue.zip";
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+    } catch {
+      say("Could not download. Reopen the job to refresh links.");
+    }
+  }
   return (
-    <section className="wrap">
-      <Link href="/tools">← All tools</Link>
-      <h1>{t.name}</h1>
+    <>
+      {urls.map((url, i) => (
+        <div key={url}>
+          <div className="split">
+            {before && (
+              <Image
+                unoptimized
+                width={450}
+                height={450}
+                src={before}
+                alt="Before"
+              />
+            )}
+            <Image
+              unoptimized
+              width={450}
+              height={450}
+              src={url}
+              alt="Generated result"
+            />
+          </div>
+          {tile && (
+            <details>
+              <summary>Inspect tile boundaries</summary>
+              <div
+                className="aspect-square"
+                style={{
+                  backgroundImage: "url(" + JSON.stringify(url) + ")",
+                  backgroundSize: "33.333% 33.333%",
+                }}
+              />
+            </details>
+          )}
+          <strong>{job.actualResolution[i]} px</strong>
+          <div className="row my-4">
+            <button
+              type="button"
+              onClick={(e) =>
+                e.currentTarget.parentElement?.parentElement
+                  ?.querySelectorAll("img")
+                  [before ? 1 : 0]?.requestFullscreen()
+              }
+            >
+              Fullscreen
+            </button>
+            <button onClick={() => download(i)}>Download</button>
+            <Link href="/dashboard?tab=saved">Saved images</Link>
+          </div>
+        </div>
+      ))}
+      {catalog && urls.length > 1 && (
+        <Button onClick={() => download()}>Download ZIP</Button>
+      )}
+      {error && <p role="alert">{error}</p>}
+    </>
+  );
+}
+export default function Workspace({ tool }: { tool: (typeof tools)[number] }) {
+  const t = registry.find((x) => x.slug === tool.slug)!;
+  const [offer, setOffer] = useState<Offer>(),
+    [balance, credits] = useState<number>(),
+    [msg, say] = useState("Sign in to check generation access."),
+    [history, list] = useState<Job[]>([]),
+    [job, show] = useState<Job>(),
+    [busy, wait] = useState(false),
+    [key, reset] = useState(0),
+    [inputs, select] = useState<Record<number, string>>({}),
+    [prompt, write] = useState(""),
+    [count, quantity] = useState(1),
+    [consent, allow] = useState(false),
+    [chosen, choose] = useState<string[]>(["Front"]);
+  const request = useRef({ payload: "", key: "" }),
+    lock = useRef(false);
+  const active =
+    job && ["queued", "processing", "uploading"].includes(job.status);
+  const refresh = useCallback(async () => {
+    try {
+      const data = await api("ai/tools"),
+        offer = data.tools.find((x: Offer) => x.slug === tool.slug);
+      credits(data.balance);
+      setOffer({ ...offer, available: !!offer?.available && data.verified });
+      say(
+        !data.verified
+          ? "Verify your email and sign in again."
+          : !offer?.available
+            ? "Generation unavailable. Provider setup or administrator activation required."
+            : "",
+      );
+      if (data.verified) {
+        const all: Job[] = await api("ai/generations");
+        const rows = all.filter((x) => x.toolId === tool.slug);
+        list(rows);
+        return rows;
+      }
+    } catch (e) {
+      say(message(e));
+    }
+  }, [tool.slug, say, credits, list, setOffer]);
+  useEffect(() => {
+    let live = true;
+    Promise.resolve()
+      .then(refresh)
+      .then((rows) => {
+        if (live && rows?.length) show(rows[0]);
+      });
+    return () => {
+      live = false;
+    };
+  }, [refresh]);
+  useEffect(() => {
+    if (!active || !job) return;
+    let current = true;
+    const timer = setTimeout(async () => {
+      try {
+        const next = await api("ai/generations/" + job.generationId);
+        if (current) {
+          show(next);
+          if (!["queued", "processing", "uploading"].includes(next.status))
+            await refresh();
+        }
+      } catch (e) {
+        if (current) {
+          say(message(e));
+          show({ ...job });
+        }
+      }
+    }, 3500);
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+  }, [job, active, refresh]);
+  const ids = Object.values(inputs).filter(Boolean),
+    needed =
+      t.catalog &&
+      chosen.some((v) => ["Back", "Left side", "Right side"].includes(v))
+        ? 2
+        : t.required;
+  const total = count * (offer?.cost ?? t.creditCost);
+  const disabled =
+    busy ||
+    active ||
+    !offer?.available ||
+    !consent ||
+    (balance ?? 0) < total ||
+    ids.length < needed ||
+    Object.values(inputs).includes("pending") ||
+    (!!ids.length && !inputs[0]) ||
+    (!ids.length && !prompt.trim()) ||
+    (t.catalog && chosen.length !== count);
+  async function submit(endpoint: string, body: Record<string, unknown>) {
+    if (lock.current) return;
+    lock.current = true;
+    wait(true);
+    try {
+      const payload = JSON.stringify([endpoint, body]);
+      if (request.current.payload !== payload)
+        request.current = { payload, key: crypto.randomUUID() };
+      const { generationId } = await api(endpoint, {
+        ...body,
+        key: request.current.key,
+      });
+      show(await api("ai/generations/" + generationId));
+      request.current.payload = "";
+      await refresh();
+    } catch (e) {
+      say(message(e));
+    } finally {
+      wait(false);
+      lock.current = false;
+    }
+  }
+  const max = offer?.outputs ?? 4;
+  return (
+    <section className="wrap studio">
+      <Link href="/tools">All tools</Link>
+      <h1>{tool.name}</h1>
+      <p>
+        {t.description}{" "}
+        {t.emb
+          ? "Visual concept only. No machine embroidery files."
+          : t.catalog
+            ? "Unseen surfaces may be invented. Supply photos of each requested side."
+            : "Generated details may vary. Check fidelity before publishing."}
+      </p>
       <div className="split">
         <form
           key={key}
           className="panel"
           onSubmit={(e) => {
             e.preventDefault();
-            say(
-              !ready || !valid
-                ? "Check your image uploads."
-                : "Configuration required. Connect an AI provider to generate results.",
-            );
+            if (disabled) return;
+            const f = new FormData(e.currentTarget);
+            void submit("ai/generate", {
+              toolId: t.id,
+              inputAssetIds: ids,
+              prompt,
+              options: Object.fromEntries(
+                [...f.entries()].filter(([k]) => k !== "ratio" && k !== "size"),
+              ),
+              requestedOutputs: count,
+              requestedResolution: f.get("size"),
+              aspectRatio: f.get("ratio"),
+              views: t.catalog ? chosen : [],
+              unitCredits: offer?.cost,
+              consent,
+            });
           }}
         >
-          <Upload
-            category={["textile-designs", "model-images", "catalogues"][t.i]}
-            label="Source image"
-            change={(ok) => {
-              set(ok);
-              say("");
-            }}
-          />
-          {t.i !== 2 && (
-            <Upload
-              category="uploads"
-              label="Reference image (optional)"
-              change={refValid}
-            />
-          )}
-          <label>
-            Prompt
-            <textarea
-              maxLength={1200}
-              placeholder="Describe the desired result"
-            />
-          </label>
-          <div className="split">
-            {[
-              t.opts,
-              ["Aspect ratio", "1:1", "4:5", "9:16", "16:9"],
-              ["Resolution", "1K", "2K", "4K"],
-              ["Outputs", "1", "2", "3", "4"],
-            ].map(([l, ...options]) => (
-              <label key={l}>
-                {l}
-                <select>
-                  {options.map((o) => (
-                    <option key={o}>{o}</option>
+          <fieldset disabled={!!active || busy}>
+            {Array.from(
+              {
+                length: Math.min(
+                  offer?.maxInputs ?? 4,
+                  1 + t.optionalReferences,
+                ),
+              },
+              (_, i) => (
+                <Upload
+                  key={i}
+                  category={
+                    i
+                      ? "uploads"
+                      : ["textile-designs", "model-images", "catalogues"][t.i]
+                  }
+                  label={
+                    (i
+                      ? t.tryOn
+                        ? "Reference model"
+                        : t.catalog
+                          ? "Product reference " + i
+                          : "Reference image"
+                      : t.i === 1
+                        ? "Source garment"
+                        : "Source image") +
+                    (i < needed ? " (required)" : " (optional)")
+                  }
+                  change={(value) => select((old) => ({ ...old, [i]: value }))}
+                />
+              ),
+            )}
+            <label>
+              Creative direction
+              <textarea
+                value={prompt}
+                onChange={(e) => write(e.target.value)}
+                maxLength={1200}
+                placeholder="Describe the look and details to preserve"
+              />
+            </label>
+            <div className="split">
+              {Object.entries(t.controls).map(([k, opts]) => (
+                <label key={k}>
+                  {k}
+                  <select name={k}>
+                    {opts.map((v) => (
+                      <option key={v}>{v}</option>
+                    ))}
+                  </select>
+                </label>
+              ))}
+              {t.i === 0 && (
+                <label>
+                  {t.emb ? "Thread color" : "Palette"}
+                  <input
+                    maxLength={120}
+                    name={t.emb ? "Thread color" : "Palette"}
+                  />
+                </label>
+              )}
+              <label>
+                Aspect ratio
+                <select name="ratio">
+                  {(offer?.ratios ?? t.ratios).map((v) => (
+                    <option key={v}>{v}</option>
                   ))}
                 </select>
               </label>
-            ))}
+              <label>
+                Native resolution
+                <select name="size" disabled={!offer?.available}>
+                  {offer?.available ? (
+                    offer.sizes.map((v) => <option key={v}>{v}</option>)
+                  ) : (
+                    <option>Unavailable</option>
+                  )}
+                </select>
+              </label>
+              <label>
+                Outputs
+                <select
+                  value={count}
+                  onChange={(e) => quantity(+e.target.value)}
+                >
+                  {Array.from({ length: max }, (_, i) => (
+                    <option key={i}>{i + 1}</option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            {t.catalog && (
+              <fieldset>
+                <legend>Select {count} views</legend>
+                {views.map((v) => (
+                  <label key={v}>
+                    <input
+                      type="checkbox"
+                      checked={chosen.includes(v)}
+                      onChange={() =>
+                        choose(
+                          chosen.includes(v)
+                            ? chosen.filter((x) => x !== v)
+                            : [...chosen, v],
+                        )
+                      }
+                    />
+                    {v}
+                  </label>
+                ))}
+              </fieldset>
+            )}
+            <label>
+              <input
+                type="checkbox"
+                checked={consent}
+                onChange={(e) => allow(e.target.checked)}
+              />{" "}
+              I have rights and adult model consent for these images and
+              authorize sending these selections to the configured AI provider.
+            </label>
+            <div className="row">
+              <strong>{total} credits estimated</strong>
+              <span>{balance ?? "-"} available</span>
+            </div>
+            <div className="row my-4">
+              <Button disabled={!!disabled}>Generate</Button>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  reset(key + 1);
+                  select({});
+                  allow(false);
+                  quantity(1);
+                  write("");
+                  choose(["Front"]);
+                  show(undefined);
+                }}
+              >
+                Reset
+              </Button>
+            </div>
+          </fieldset>
+          <div role="status">
+            {msg || ((balance ?? 0) < total ? "Insufficient credits" : "")}
           </div>
-          <div className="row mt-5">
-            <Button>Generate</Button>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => {
-                reset(key + 1);
-                set(false);
-                refValid(true);
-                say("");
-              }}
-            >
-              Reset
-            </Button>
-          </div>
-          <p role="status">{msg}</p>
         </form>
         <aside className="panel">
           <h3>Result preview</h3>
-          <p>
-            AI configuration required. Uploads are saved in Dashboard under
-            Saved Images.
-          </p>
-          <progress aria-label="Generation progress" value={0} max={100} />
-          <div className="row">
-            <Button disabled>Before / after</Button>
-            <Button disabled>Download</Button>
-          </div>
+          {job ? (
+            <>
+              <p role="status">
+                {job.status.replaceAll("_", " ")} / {job.chargedCredits} credits
+                charged
+              </p>
+              {active && <progress aria-label="Generating" />}
+              {job.status === "queued" && (
+                <button
+                  onClick={async () => {
+                    try {
+                      await api(
+                        "ai/generations/" + job.generationId + "/cancel",
+                        {},
+                      );
+                      show(await api("ai/generations/" + job.generationId));
+                      await refresh();
+                    } catch (e) {
+                      say(message(e));
+                    }
+                  }}
+                >
+                  Cancel
+                </button>
+              )}
+              {job.safeErrorMessage && <p>{job.safeErrorMessage}</p>}
+              {job.errorCode === "INPUT" && (
+                <Button
+                  disabled={busy}
+                  onClick={() =>
+                    submit("ai/generations/" + job.generationId + "/retry", {})
+                  }
+                >
+                  Retry with original settings
+                </Button>
+              )}
+              <Result
+                key={job.generationId}
+                job={job}
+                tile={t.i === 0}
+                catalog={t.catalog}
+              />
+            </>
+          ) : (
+            <p>
+              Verified outputs will appear here and save automatically to Saved
+              Images.
+            </p>
+          )}
           <h3 className="mt-10">Generation history</h3>
-          <p>No generations yet.</p>
+          {history.length ? (
+            history.map((j) => (
+              <button
+                disabled={!!active}
+                key={j.generationId}
+                className="panel my-2 w-full"
+                onClick={() => show(j)}
+              >
+                {j.status} /{" "}
+                {j.actualResolution.join(", ") || j.generationId.slice(0, 8)}
+              </button>
+            ))
+          ) : (
+            <p>No recent results.</p>
+          )}
         </aside>
       </div>
     </section>
   );
 }
-
-import Link from "next/link";

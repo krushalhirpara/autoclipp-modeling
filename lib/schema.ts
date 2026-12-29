@@ -95,6 +95,7 @@ export const schemas = {
   assets: upload.extend({
     ...owned,
     assetId: id,
+    storageSize: z.int().positive().optional(),
     assetType: z.enum([...categories, "generations", "projects"]),
     projectId: id.nullable(),
     generationId: id.nullable(),
