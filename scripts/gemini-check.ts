@@ -1,5 +1,5 @@
 import { appendFileSync, readFileSync } from "node:fs";
-import { checkGemini, model } from "../lib/gemini-check";
+import { checkGemini, model, projectDiagnostics } from "../lib/gemini-check";
 async function main() {
   let result = await checkGemini();
   if (
@@ -23,7 +23,14 @@ async function main() {
     result = await checkGemini();
   }
   console.log({ model, ...result });
-  if (!result.ready) process.exitCode = 1;
+  if (!result.ready) {
+    process.exitCode = 1;
+    console.log(
+      await projectDiagnostics().catch(
+        () => "Project diagnostics unavailable.",
+      ),
+    );
+  }
 }
 void main().catch(() => {
   console.error(

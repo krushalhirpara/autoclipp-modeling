@@ -40,7 +40,22 @@ async function test() {
       accountStatus: "active",
     });
     await wallet.set({ balance: 5, totalUsed: 0, totalRefunded: 0 });
-    const { verifyBilling } = await import("../lib/gemini-check");
+    const { verifyBilling, verificationError } =
+      await import("../lib/gemini-check");
+    assert.equal(
+      verificationError("apikeys.googleapis.com", {
+        reason: "SERVICE_DISABLED",
+        metadata: { consumer: "projects/123" },
+      }),
+      "apikeys.googleapis.com disabled in projects/123",
+    );
+    assert.equal(
+      verificationError("apikeys.googleapis.com", {
+        reason: "SERVICE_DISABLED",
+        metadata: { consumer: "invalid" },
+      }),
+      "permission or service unavailable",
+    );
     const billing = { projectId: "owner", billingEnabled: false };
     assert.equal(verifyBilling("123", billing, "owner", "123").ready, true);
     assert.equal(verifyBilling("123", billing, "owner").canPin, true);

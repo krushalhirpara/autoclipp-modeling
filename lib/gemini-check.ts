@@ -27,10 +27,7 @@ async function inspect(
             if (res.statusCode === 200) resolve(parsed);
             else
               resolve({
-                failure:
-                  parsed.error?.details?.[0]?.reason === "SERVICE_DISABLED"
-                    ? "API disabled"
-                    : "permission or service unavailable",
+                failure: verificationError(host, parsed.error?.details?.[0]),
               });
           } catch {
             resolve({});
@@ -40,6 +37,59 @@ async function inspect(
     );
     req.on("error", () => resolve({}));
   });
+}
+export function verificationError(
+  host: string,
+  detail?: { reason?: string; metadata?: { consumer?: string } },
+) {
+  const consumer = detail?.metadata?.consumer;
+  if (
+    detail?.reason === "SERVICE_DISABLED" &&
+    typeof consumer === "string" &&
+    /^projects\/\d+$/.test(consumer)
+  )
+    return host + " disabled in " + consumer;
+  return "permission or service unavailable";
+}
+
+// Diagnostic only. Project identity alone must never authorize a generation.
+export async function projectDiagnostics() {
+  const id = process.env.GEMINI_FREE_PROJECT_ID;
+  if (
+    !id ||
+    !/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(id) ||
+    process.env.AI_TEST_ONLY === "yes" ||
+    process.env.FIRESTORE_EMULATOR_HOST
+  )
+    return;
+  const token = await services().auth.app.options.credential?.getAccessToken();
+  if (!token) return;
+  const headers = { Authorization: "Bearer " + token.access_token };
+  const [project, billing] = await Promise.all([
+    inspect(
+      "cloudresourcemanager.googleapis.com",
+      "/v3/projects/" + id,
+      headers,
+    ),
+    inspect(
+      "cloudbilling.googleapis.com",
+      "/v1/projects/" + id + "/billingInfo",
+      headers,
+    ),
+  ]);
+  const number =
+    project.projectId === id && typeof project.name === "string"
+      ? /^projects\/(\d+)$/.exec(project.name)?.[1]
+      : undefined;
+  return {
+    expectedProject: id,
+    number,
+    billingCheck:
+      billing.failure ||
+      (number && verifyBilling(number, billing, id).canPin
+        ? "unlinked for expected project"
+        : "unverified or linked"),
+  };
 }
 export async function checkGemini() {
   const key = process.env.GEMINI_API_KEY;
