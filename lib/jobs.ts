@@ -471,6 +471,15 @@ export async function aiRoute(
     fail("Unknown operation", 404);
   }
   if (!verified) fail("Verify email first", 403);
+  if (route === "GET ai/copy")
+    return (
+      await recentDocs(
+        services().db.collection("textGenerations").where("userId", "==", uid),
+        10,
+      )
+    )
+      .filter((d) => d.get("status") === "completed")
+      .map((d) => ({ id: d.id, mode: d.get("mode"), text: d.get("text") }));
   if (route === "GET ai/generations")
     return (
       await recentDocs(

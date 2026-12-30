@@ -42,4 +42,20 @@ For emulator testing follow README.md. Set $env:TEST_CPU="yes" before scripts/ai
 
 ## Optional text assistant
 
-The assistant uses only gemini-3.1-flash-lite with text output. It stays blocked without GEMINI_KEY_RESOURCE in projects/NUMBER/locations/global/keys/KEY_ID format and GEMINI_API_KEY. A resource ID is separate from the secret. Verify current free-tier availability and leave billing disconnected. The existing server identity must be authorized to read the project's billing status and that specific key for comparison. Do not broaden administrator access just to activate this feature. Unverified status blocks requests. A quota response pauses requests for 24 hours. There is no retry or paid fallback. Only explicitly selected photos may be sent to Google. Never submit private customer data without appropriate consent.
+The Gemini writing assistant appears in every tool workspace. The eight modes return text only. Gemini project verification is separate from the local CPU worker and the paid image switch. Leave AI_GENERATION_ENABLED=false.
+
+### Verify without generating
+
+1. In [AI Studio API keys](https://aistudio.google.com/api-keys), locate the configured key privately. Check the owning project in [Projects](https://aistudio.google.com/projects) and confirm Free tier. Do not link billing, add prepaid credits or upgrade. A Firebase project ID alone does not prove key ownership.
+2. In the Google Cloud API library for the verifier project autoclipp-ai-e17a7, enable [API Keys API](https://console.cloud.google.com/apis/library/apikeys.googleapis.com?project=autoclipp-ai-e17a7) and [Cloud Billing API](https://console.cloud.google.com/apis/library/cloudbilling.googleapis.com?project=autoclipp-ai-e17a7). Stop if asked to set up billing.
+3. On the key owner's project, use IAM & Admin > Roles > Create role only if the current identity lacks these permissions. Add only apikeys.keys.lookup and resourcemanager.projects.get as needed. Under IAM > Grant access select the service account identified by FIREBASE_CLIENT_EMAIL and assign the custom role. Do not grant key-string retrieval, billing administration or project-wide editor access.
+4. From the repository root run the read-only check below. It prints the project number once lookup succeeds. Compare it with the project number in Google Cloud > IAM & Admin > Settings for the Free tier project. Only if they match, set GEMINI_FREE_PROJECT_NUMBER in .env.local to that numeric value. GEMINI_KEY_RESOURCE is optional. If used, its exact projects/NUMBER/locations/global/keys/KEY_ID path must match the lookup result. Never place the key string there.
+5. Repeat the check and restart the Next.js process after environment changes. A blocked check requires no changes to the CPU worker. If the owner has billing linked, leave the assistant blocked. Never unlink billing from a shared production project to get past this check.
+
+```powershell
+node --env-file=.env.local --conditions=react-server --import tsx scripts/gemini-check.ts
+```
+
+The server checks key ownership, the pinned project, gemini-3.1-flash-lite availability and unlinked billing before each generation. Google requires a query parameter for lookupKey. Keep HTTP debug and outbound URL logging disabled. The check is a snapshot. Keep the project unlinked and restrict who can change billing. There is no automatic retry or model fallback. HTTP 429 pauses all text requests for 24 hours. Only explicitly selected photos are sent. Free-tier data can be used for product improvement. Use non-sensitive samples.
+
+After verification, sign in with a verified test account, open /tools/product-photo-enhancer and expand Gemini writing assistant. Try Prompt with a product brief, then Image analysis with an owned uploaded sample and Include the first photo selected. Consent is required. Check Recent writing history and wallet activity. Each completed response costs one AutoClipp credit, independent of Google billing. The server saves results in textGenerations and debits the wallet in one transaction. Failed and blocked requests do not debit the wallet. Never deliberately exhaust live quota to test rate limits.

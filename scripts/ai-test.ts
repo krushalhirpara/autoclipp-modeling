@@ -40,6 +40,58 @@ async function test() {
       accountStatus: "active",
     });
     await wallet.set({ balance: 5, totalUsed: 0, totalRefunded: 0 });
+    const { writeCopy, finishCopy } = await import("../lib/free-text");
+    const textUid = randomUUID(),
+      textId = randomUUID(),
+      credit = doc("wallets", textUid);
+    await credit.set({ balance: 2, totalUsed: 0, totalRefunded: 0 });
+    const copy = {
+      key: randomUUID(),
+      mode: "Prompt",
+      brief: "Blue cotton",
+      consent: true,
+    };
+    await assert.rejects(writeCopy(textUid, { ...copy, consent: false }));
+    await assert.rejects(
+      writeCopy(textUid, { ...copy, mode: "Image analysis" }),
+      /photo/,
+    );
+    const cooldown = doc("settings", "freeTextCooldown");
+    await cooldown.set({ until: Date.now() + 30000 });
+    try {
+      await assert.rejects(writeCopy(textUid, copy), /quota/);
+    } finally {
+      await cooldown.delete();
+    }
+    await assert.rejects(writeCopy(textUid, copy), /Gemini/);
+    assert.equal((await credit.get()).get("balance"), 2);
+    const record = doc("textGenerations", textId);
+    await record.create({
+      userId: textUid,
+      mode: "Prompt",
+      status: "processing",
+      createdAt: now(),
+    });
+    await assert.rejects(finishCopy(uid, textId, "test"), /owner/);
+    await Promise.all([
+      finishCopy(textUid, textId, "test fixture"),
+      finishCopy(textUid, textId, "test fixture"),
+    ]);
+    assert.equal((await credit.get()).get("balance"), 1);
+    const history = await aiRoute(
+      "GET ai/copy",
+      ["ai", "copy"],
+      textUid,
+      true,
+      false,
+      async () => ({}),
+    );
+    assert.deepEqual(history, [
+      { id: textId, mode: "Prompt", text: "test fixture" },
+    ]);
+    console.log(
+      "PASS free-tier gate, quota, consent, ownership, text history and single debit",
+    );
     await doc("aiConfig", toolId).set({
       provider: "gemini",
       model: providers.gemini.model,

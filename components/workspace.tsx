@@ -282,6 +282,9 @@ function Result({
 }
 export default function Workspace({ tool }: { tool: (typeof tools)[number] }) {
   const t = registry.find((x) => x.slug === tool.slug)!;
+  const [copies, setCopies] = useState<
+    { id: string; mode: string; text: string }[]
+  >([]);
   const [copy, setCopy] = useState("");
   const [offer, setOffer] = useState<Offer>(),
     [balance, credits] = useState<number>(),
@@ -619,21 +622,23 @@ export default function Workspace({ tool }: { tool: (typeof tools)[number] }) {
         <aside className="panel">
           <h3>Result preview</h3>
           <details className="my-4 rounded-xl border border-purple-200 p-3">
-            <summary>Gemini writing assistant ? Free tier only</summary>
+            <summary>Gemini writing assistant (free tier only)</summary>
             <form
               className="grid gap-3"
               onSubmit={async (e) => {
                 e.preventDefault();
                 const form = new FormData(e.currentTarget);
-                setCopy("Checking free access?");
+                setCopy("Checking free access...");
                 try {
                   const res = await api("ai/copy", {
+                    key: crypto.randomUUID(),
                     mode: form.get("mode"),
                     brief: form.get("brief"),
                     asset: form.has("photo") ? inputs[0] : undefined,
                     consent: true,
                   });
                   setCopy(res.text);
+                  await refresh();
                 } catch (e) {
                   setCopy(
                     e instanceof Error ? e.message : "Free tier unavailable",
@@ -672,12 +677,30 @@ export default function Workspace({ tool }: { tool: (typeof tools)[number] }) {
                 brief and selected photo to Google for free-tier processing and
                 product improvement.
               </label>
-              <button disabled={copy === "Checking free access?"}>
-                Request text
+              <button disabled={copy === "Checking free access..."}>
+                Request text (1 credit on success)
               </button>
               <p role="status" className="whitespace-pre-wrap break-words">
                 {copy}
               </p>
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    setCopies(await api("ai/copy"));
+                  } catch {
+                    setCopy("Sign in to view writing history.");
+                  }
+                }}
+              >
+                Recent writing history
+              </button>
+              {copies.map((c) => (
+                <details key={c.id}>
+                  <summary>{c.mode}</summary>
+                  <p className="whitespace-pre-wrap break-words">{c.text}</p>
+                </details>
+              ))}
             </form>
           </details>
           {job ? (

@@ -1,0 +1,120 @@
+﻿import "server-only";
+import { get } from "node:https";
+import { services } from "./server";
+export const model = "gemini-3.1-flash-lite";
+
+// Keep lookupKey outside Next's fetch tracing. Google requires a query parameter.
+// Never return raw upstream errors, URLs, tokens or API keys.
+async function inspect(
+  host: string,
+  path: string,
+  headers: Record<string, string>,
+) {
+  return new Promise<Record<string, unknown>>((resolve) => {
+    const req = get(
+      { hostname: host, path, headers, signal: AbortSignal.timeout(8000) },
+      (res) => {
+        let body = "";
+        res.setEncoding("utf8");
+        res.on("error", () => resolve({}));
+        res.on("data", (chunk) => {
+          body += chunk;
+          if (body.length > 65536) res.destroy();
+        });
+        res.on("end", () => {
+          try {
+            const parsed = JSON.parse(body);
+            if (res.statusCode === 200) resolve(parsed);
+            else
+              resolve({
+                failure:
+                  parsed.error?.details?.[0]?.reason === "SERVICE_DISABLED"
+                    ? "API disabled"
+                    : "permission or service unavailable",
+              });
+          } catch {
+            resolve({});
+          }
+        });
+      },
+    );
+    req.on("error", () => resolve({}));
+  });
+}
+export async function checkGemini() {
+  const key = process.env.GEMINI_API_KEY;
+  if (
+    !key ||
+    process.env.AI_TEST_ONLY === "yes" ||
+    process.env.FIRESTORE_EMULATOR_HOST
+  )
+    return { ready: false, reason: "Live Gemini checks are off." };
+  try {
+    const token =
+      await services().auth.app.options.credential?.getAccessToken();
+    if (!token)
+      return { ready: false, reason: "Missing verification credentials." };
+    const headers = { Authorization: "Bearer " + token.access_token };
+    const lookup = await inspect(
+      "apikeys.googleapis.com",
+      "/v2/keys:lookupKey?keyString=" + encodeURIComponent(key),
+      headers,
+    );
+    const name = typeof lookup.name === "string" ? lookup.name : "";
+    const project = /^projects\/(\d+)\/locations\/global\/keys\/[\w-]+$/.exec(
+      name,
+    )?.[1];
+    if (
+      !project ||
+      lookup.parent !== "projects/" + project + "/locations/global"
+    )
+      return {
+        ready: false,
+        reason:
+          "API Keys lookup failed: " + (lookup.failure || "unverified owner"),
+      };
+    if (
+      process.env.GEMINI_KEY_RESOURCE &&
+      process.env.GEMINI_KEY_RESOURCE !== name
+    )
+      return { ready: false, reason: "Key resource mismatch." };
+    if (process.env.GEMINI_FREE_PROJECT_NUMBER !== project)
+      return {
+        ready: false,
+        project,
+        reason:
+          "Confirm the Free tier in AI Studio and pin its project number.",
+      };
+    const meta = await inspect(
+      "generativelanguage.googleapis.com",
+      "/v1beta/models/" + model,
+      { "x-goog-api-key": key },
+    );
+    if (
+      meta.name !== "models/" + model ||
+      !Array.isArray(meta.supportedGenerationMethods) ||
+      !meta.supportedGenerationMethods.includes("generateContent")
+    )
+      return { ready: false, project, reason: "Model unavailable." };
+    const billing = await inspect(
+      "cloudbilling.googleapis.com",
+      "/v1/projects/" + project + "/billingInfo",
+      headers,
+    );
+    if (
+      billing.billingEnabled !== false ||
+      billing.billingAccountName ||
+      !billing.projectId
+    )
+      return {
+        ready: false,
+        project,
+        reason:
+          "Billing linked or unverifiable: " +
+          (billing.failure || "free-only check failed"),
+      };
+    return { ready: true, project, reason: "Free project verified." };
+  } catch {
+    return { ready: false, reason: "Verification unavailable." };
+  }
+}
