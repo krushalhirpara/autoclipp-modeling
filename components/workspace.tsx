@@ -282,6 +282,7 @@ function Result({
 }
 export default function Workspace({ tool }: { tool: (typeof tools)[number] }) {
   const t = registry.find((x) => x.slug === tool.slug)!;
+  const [copy, setCopy] = useState("");
   const [offer, setOffer] = useState<Offer>(),
     [balance, credits] = useState<number>(),
     [msg, say] = useState("Sign in to check generation access."),
@@ -473,15 +474,24 @@ export default function Workspace({ tool }: { tool: (typeof tools)[number] }) {
                 ),
               )}
             </div>
-            <label>
-              Creative direction
-              <textarea
-                value={prompt}
-                onChange={(e) => write(e.target.value)}
-                maxLength={1200}
-                placeholder="Describe the look and details to preserve"
-              />
-            </label>
+            {t.local ? (
+              <p role="status">
+                Local CPU ? {offer?.available ? "Ready" : "Unavailable"} ?{" "}
+                {tool.slug === "image-upscaler"
+                  ? "Maximum input 768 px per side. 2x uses a reduced 4x AI result."
+                  : "Input processed up to 2048 px. Resize uses longest edge."}
+              </p>
+            ) : (
+              <label>
+                Creative direction
+                <textarea
+                  value={prompt}
+                  onChange={(e) => write(e.target.value)}
+                  maxLength={1200}
+                  placeholder="Describe the look and details to preserve"
+                />
+              </label>
+            )}
             <div className="split">
               {Object.entries(t.controls).map(([k, opts]) => (
                 <label key={k}>
@@ -608,6 +618,68 @@ export default function Workspace({ tool }: { tool: (typeof tools)[number] }) {
         </form>
         <aside className="panel">
           <h3>Result preview</h3>
+          <details className="my-4 rounded-xl border border-purple-200 p-3">
+            <summary>Gemini writing assistant ? Free tier only</summary>
+            <form
+              className="grid gap-3"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                const form = new FormData(e.currentTarget);
+                setCopy("Checking free access?");
+                try {
+                  const res = await api("ai/copy", {
+                    mode: form.get("mode"),
+                    brief: form.get("brief"),
+                    asset: form.has("photo") ? inputs[0] : undefined,
+                    consent: true,
+                  });
+                  setCopy(res.text);
+                } catch (e) {
+                  setCopy(
+                    e instanceof Error ? e.message : "Free tier unavailable",
+                  );
+                }
+              }}
+            >
+              <select name="mode" aria-label="Writing task">
+                {[
+                  "Prompt",
+                  "Product description",
+                  "Image analysis",
+                  "Garment description",
+                  "Fashion recommendations",
+                  "SEO content",
+                  "Product title",
+                  "Product tags",
+                ].map((m) => (
+                  <option key={m}>{m}</option>
+                ))}
+              </select>
+              <textarea
+                name="brief"
+                aria-label="Product brief"
+                maxLength={1200}
+                placeholder="Describe the product or idea"
+              />
+              {inputs[0] && inputs[0] !== "pending" && (
+                <label>
+                  <input type="checkbox" name="photo" />
+                  Include the first photo
+                </label>
+              )}
+              <label>
+                <input type="checkbox" required />I consent to sending this
+                brief and selected photo to Google for free-tier processing and
+                product improvement.
+              </label>
+              <button disabled={copy === "Checking free access?"}>
+                Request text
+              </button>
+              <p role="status" className="whitespace-pre-wrap break-words">
+                {copy}
+              </p>
+            </form>
+          </details>
           {job ? (
             <>
               <p role="status">

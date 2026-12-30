@@ -291,6 +291,39 @@ try {
     assert.equal((await api("credits", undefined, admin)).wallet.balance, 4);
     await api("ai/generations/" + job + "/cancel", {}, admin);
     assert.equal((await api("credits", undefined, admin)).wallet.balance, 5);
+    await db.doc("settings/aiWorker").update({ cpu: true });
+    for (const slug of [
+      "background-remover",
+      "product-photo-enhancer",
+      "image-upscaler",
+    ]) {
+      await p.goto(base + "/tools/" + slug, { waitUntil: "networkidle" });
+      await files.first().setInputFiles("public/0.webp");
+      await p
+        .getByText(/Upload successful/)
+        .first()
+        .waitFor({ timeout: 20000 });
+      assert.equal(await p.locator(".studio-input img").count(), 1);
+      assert.ok(await generate.isDisabled());
+      await p.getByRole("checkbox").check();
+      assert.ok(await generate.isEnabled(), slug);
+      if (slug !== "image-upscaler") {
+        const accepted = p.waitForResponse((r) =>
+          r.url().endsWith("/api/ai/generate"),
+        );
+        await generate.click();
+        const response = await accepted;
+        assert.equal(response.status(), 200);
+        await api(
+          "ai/generations/" +
+            (await response.json()).data.generationId +
+            "/cancel",
+          {},
+          admin,
+        );
+      }
+    }
+    console.log("PASS local CPU controls, consent and admission");
     for (const asset of uploads)
       await api("storage/assets/" + asset, undefined, admin, 200, "DELETE");
     await db.doc("settings/aiWorker").delete();

@@ -1,5 +1,12 @@
 import { tools, studios } from "./data";
 export const providers = {
+  local: {
+    model: "cpu-v1",
+    sizes: ["Auto"],
+    ratios: ["Source"],
+    formats: ["png", "jpeg", "webp"],
+    capabilities: ["edit", "transparent", "super-resolution"],
+  },
   gemini: {
     model: "gemini-3.1-flash-image",
     sizes: ["1K", "512", "2K", "4K"],
@@ -70,6 +77,7 @@ const instructions = [
   "Render a product video.",
 ];
 export function estimate(provider: Provider, size: string, inputs: number) {
+  if (provider === "local") return 0;
   return (
     (provider === "openai"
       ? 60
@@ -161,6 +169,22 @@ export const registry = tools.map((t, n) => {
     : n === 24
       ? ["openai"]
       : ["gemini", "openai"];
+  const operations: Record<number, string[]> = {
+    24: ["Transparent", "White", "Lilac", "Black"],
+    25: ["2x", "4x"],
+    27: [
+      "Enhance",
+      "Resize 512",
+      "Resize 1024",
+      "Square crop",
+      "Compress",
+      "JPEG",
+      "WebP",
+      "PNG",
+    ],
+  };
+  const local = !!operations[n];
+  if (local) supported.splice(0, supported.length, "local");
   const required = [3, 15].includes(n) ? 2 : [0, 1, 12].includes(n) ? 0 : 1;
   return {
     ...t,
@@ -169,8 +193,11 @@ export const registry = tools.map((t, n) => {
     description: instructions[n],
     promptTemplate: instructions[n],
     required,
-    optionalReferences: catalog ? 3 : 1,
-    controls,
+    local,
+    optionalReferences: local ? 0 : catalog ? 3 : 1,
+    controls: local
+      ? ({ Operation: operations[n] } as Record<string, string[]>)
+      : controls,
     catalog,
     emb,
     tryOn: n === 15,
@@ -190,7 +217,7 @@ export const registry = tools.map((t, n) => {
     ratios: providers.gemini.ratios,
     resolutions: supported.length ? providers[supported[0]].sizes : [],
     creditCost: 1,
-    maxOutputs: 4,
+    maxOutputs: local ? 1 : 4,
     enabled: false,
     estimatedProviderCost: estimate("gemini", "1K", required) / 1000,
   };

@@ -23,8 +23,8 @@ import {
   type Provider,
 } from "./registry";
 export const settings = z.object({
-  provider: z.enum(["gemini", "openai"]),
-  model: z.enum(["gemini-3.1-flash-image", "gpt-image-2.6-sunburst"]),
+  provider: z.enum(["gemini", "openai", "local"]),
+  model: z.enum(["cpu-v1", "gemini-3.1-flash-image", "gpt-image-2.6-sunburst"]),
   enabled: z.boolean(),
   cost: z.int().min(1).max(1000),
   outputs: z.int().min(1).max(4),
@@ -55,33 +55,47 @@ const demo = () =>
   process.env.FIRESTORE_EMULATOR_HOST === "127.0.0.1:8080" &&
   process.env.AI_TEST_ONLY === "yes";
 export function ready(provider: Provider, model: string) {
-  return (
-    providers[provider].model === model &&
-    (demo() ||
-      (process.env.AI_GENERATION_ENABLED === "true" &&
-        configured(provider) &&
-        process.env.AI_VERIFIED_MODEL === model))
-  );
+  if (!demo())
+    return (
+      provider === "local" &&
+      model === "cpu-v1" &&
+      configured(provider) &&
+      process.env.LOCAL_CPU_ENABLED === "true"
+    );
+  return providers[provider].model === model;
 }
 export function config(slug: string, data?: DocumentData) {
   const tool = findTool(slug),
     provider: Provider =
       process.env.AI_DEFAULT_PROVIDER === "openai" ? "openai" : "gemini";
   const s = settings.parse(
-    data ?? {
-      provider,
-      model:
-        (provider === "gemini"
-          ? process.env.GEMINI_IMAGE_MODEL
-          : process.env.OPENAI_IMAGE_MODEL) || providers[provider].model,
-      enabled: false,
-      cost: tool.creditCost,
-      outputs: tool.maxOutputs,
-    },
+    data ??
+      (tool.local
+        ? {
+            provider: "local",
+            model: "cpu-v1",
+            enabled: true,
+            cost: 1,
+            outputs: 1,
+          }
+        : {
+            provider,
+            model:
+              (provider === "gemini"
+                ? process.env.GEMINI_IMAGE_MODEL
+                : process.env.OPENAI_IMAGE_MODEL) || providers[provider].model,
+            enabled: false,
+            cost: tool.creditCost,
+            outputs: tool.maxOutputs,
+          }),
   );
   return {
     ...s,
-    outputs: Math.min(s.outputs, limit("AI_MAX_OUTPUTS_PER_REQUEST", 4, 4)),
+    outputs: Math.min(
+      tool.maxOutputs,
+      s.outputs,
+      limit("AI_MAX_OUTPUTS_PER_REQUEST", 4, 4),
+    ),
     available:
       s.enabled &&
       tool.providers.includes(s.provider) &&
@@ -91,7 +105,10 @@ export function config(slug: string, data?: DocumentData) {
 export function limits(data?: DocumentData) {
   return caps.parse(
     data ?? {
-      daily: Number(process.env.AI_DAILY_GENERATION_LIMIT || 0),
+      daily: Number(
+        process.env.AI_DAILY_GENERATION_LIMIT ||
+          (process.env.LOCAL_CPU_ENABLED === "true" ? 10 : 0),
+      ),
       budget: Number(process.env.AI_DAILY_PROVIDER_BUDGET || 0),
       concurrent: limit("AI_MAX_CONCURRENT_GENERATIONS_PER_USER", 2, 10),
     },
@@ -113,15 +130,15 @@ export async function catalog(admin = false) {
     const supported = t.providers.includes(c.provider);
     const reason = !supported
       ? "No compatible provider configured for this tool."
-      : !demo() && process.env.AI_GENERATION_ENABLED !== "true"
-        ? "Live generation is off. Your uploads are saved without spending credits."
+      : !demo() && c.provider !== "local"
+        ? "No verified free image generator for this tool. Uploads do not spend credits."
         : !c.enabled
           ? "Generation is disabled for this tool."
           : !c.available
             ? "Provider activation is pending."
-            : rules.daily <= 0 || rules.budget <= 0
+            : rules.daily <= 0 || (c.provider !== "local" && rules.budget <= 0)
               ? "Generation budget is not configured."
-              : !online
+              : !online || (c.provider === "local" && !health.get("cpu"))
                 ? "Image worker offline."
                 : "";
     const available = !reason;
@@ -151,6 +168,14 @@ export function validate(s: Spec, c: ReturnType<typeof config>) {
     n = s.inputAssetIds.length,
     model = providers[c.provider];
   if (!c.available) fail("Generation is disabled for this tool", 503);
+  if (
+    t.local &&
+    (n !== 1 ||
+      !t.controls.Operation.includes(s.options.Operation) ||
+      Object.keys(s.options).length !== 1 ||
+      s.prompt)
+  )
+    fail("Choose one local operation");
   if (s.unitCredits !== c.cost)
     fail("Credit price changed. Reload the tool.", 409);
   if (
@@ -250,7 +275,11 @@ export async function submit(uid: string, raw: unknown) {
     const c = config(s.toolId, cfg.data()),
       rules = limits(policy.data());
     validate(s, c);
-    if (!(worker.get("until") > Date.now())) fail("Image worker offline", 503);
+    if (
+      !(worker.get("until") > Date.now()) ||
+      (c.provider === "local" && !worker.get("cpu"))
+    )
+      fail("Image worker offline", 503);
     if (!p.get("emailVerified") || p.get("accountStatus") !== "active")
       fail("Verified account required", 403);
     for (const a of assets)
@@ -260,6 +289,11 @@ export async function submit(uid: string, raw: unknown) {
         !["image/png", "image/webp", "image/jpeg"].includes(a.get("mimeType"))
       )
         fail("Input unavailable", 403);
+    if (
+      s.toolId === "image-upscaler" &&
+      Math.max(assets[0].get("width"), assets[0].get("height")) > 768
+    )
+      fail("Upscaling requires an image up to 768 px per side");
     const active = p.get("activeGenerations") || 0,
       count = (u.get("outputs") || 0) + s.requestedOutputs,
       price =
@@ -269,7 +303,7 @@ export async function submit(uid: string, raw: unknown) {
     if (
       active >= rules.concurrent ||
       count > rules.daily ||
-      spend > Math.floor(rules.budget * 1000)
+      (price > 0 && spend > Math.floor(rules.budget * 1000))
     )
       fail("Generation or daily spending limit reached", 429);
     const amount = c.cost * s.requestedOutputs,
@@ -445,6 +479,8 @@ export async function aiRoute(
       )
     ).map((d) => d.data());
   if (route.startsWith("POST ")) await throttle(uid, "generation", 10);
+  if (route === "POST ai/copy")
+    return (await import("./free-text")).writeCopy(uid, await body());
   if (route === "POST ai/generate") return submit(uid, await body());
   if (path[1] === "generations" && path[2]) {
     const j = (await doc("generations", path[2]).get()).data();

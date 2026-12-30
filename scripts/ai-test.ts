@@ -171,6 +171,32 @@ async function test() {
     );
     await caps.update({ budget: 0 });
     await assert.rejects(send(), /limit/);
+    if (process.env.TEST_CPU === "yes") {
+      process.env.LOCAL_CPU_ENABLED = "true";
+      await heartbeat();
+      await caps.update({ budget: 10000 });
+      const { render } = await import("../lib/provider");
+      const local = await send({
+        toolId: "product-photo-enhancer",
+        requestedResolution: "Auto",
+        aspectRatio: "Source",
+        inputAssetIds: [source],
+        requestedOutputs: 1,
+        options: { Operation: "Compress" },
+        prompt: "",
+      });
+      await work(local.generationId, (r) => render(r));
+      const row = await doc("generations", local.generationId).get();
+      assert.equal(row.get("status"), "completed");
+      const saved = await owned(uid, row.get("outputAssetIds")[0]);
+      assert.equal(saved.mimeType, "image/jpeg");
+      assert.equal(
+        (await r.download(saved.objectKey)).ContentLength,
+        saved.fileSize,
+      );
+      assert.equal(await balance(), 0);
+      console.log("PASS CPU job, JPEG download, history, balance");
+    }
     console.log(
       "PASS duplicate submit, concurrent claim, consent, limits, storage, partial, timeout, cancellation, capture, refund, isolation and budget",
     );

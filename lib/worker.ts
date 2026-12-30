@@ -6,15 +6,21 @@ import { config, findTool, settle, type Spec } from "./jobs";
 import { doc, services, now, limit, fail } from "./server";
 import { owned, quota, maxSize } from "./assets";
 import { schemas } from "./schema";
-import { render, type Adapter, type RequestImage } from "./provider";
+import {
+  configured,
+  render,
+  type Adapter,
+  type RequestImage,
+} from "./provider";
 import * as r from "./r2";
 export async function heartbeat() {
   await doc("settings", "aiWorker").set({
+    cpu: process.env.LOCAL_CPU_ENABLED === "true" && configured("local"),
     until: Date.now() + 60000,
     updatedAt: now(),
   });
 }
-async function read(uid: string, key: string): Promise<RequestImage> {
+export async function read(uid: string, key: string): Promise<RequestImage> {
   const a = await owned(uid, key);
   if (a.uploadStatus !== "ready" || a.fileSize > maxSize())
     fail("Invalid input");
@@ -77,7 +83,7 @@ async function output(
     fail("Invalid output");
   if (transparent && (!m.hasAlpha || (await image.stats()).isOpaque))
     fail("No alpha");
-  const original = await image.clone().png().toBuffer();
+  const original = bytes;
   if (original.length > maxSize()) fail("Output too large");
   const assetId = crypto.randomUUID(),
     objectKey = r.key(uid, "generations", assetId, jid);
@@ -95,7 +101,7 @@ async function output(
     assetId,
     objectKey,
     bucketName: r.bucket(),
-    originalFileName: "image-" + assetId + ".png",
+    originalFileName: "image-" + assetId + "." + m.format,
     assetType: "generations",
     uploadStatus: "ready",
     requestId: assetId,
@@ -103,7 +109,7 @@ async function output(
     projectId: null,
     width: m.width,
     height: m.height,
-    mimeType: "image/png",
+    mimeType: "image/" + m.format,
     fileSize: original.length,
     createdAt: now(),
     updatedAt: now(),
@@ -255,10 +261,13 @@ export async function work(jid: string, adapter: Adapter = render) {
         const account = await services().auth.getUser(s.userId);
         if (account.disabled || !account.emailVerified) fail("Inactive");
       }
-      const transparent = s.toolId === "background-remover";
+      const transparent =
+        s.toolId === "background-remover" &&
+        s.options.Operation === "Transparent";
       error = "PROVIDER_UNCERTAIN";
       const result = await adapter({
         provider: s.provider,
+        operation: s.options.Operation,
         model: s.model,
         prompt: prompt(s, n),
         size: s.requestedResolution,
@@ -300,9 +309,9 @@ export async function tick() {
   const due = await db
     .collection("aiQueue")
     .where("due", "<=", Date.now())
-    .limit(3)
+    .limit(1)
     .get();
-  await Promise.all(due.docs.map((d) => work(d.id)));
+  for (const d of due.docs) await work(d.id);
   const old = await db
     .collection("aiStaging")
     .where("createdAt", "<", new Date(Date.now() - 86400000))
