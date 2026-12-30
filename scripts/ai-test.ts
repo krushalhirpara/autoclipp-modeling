@@ -40,6 +40,21 @@ async function test() {
       accountStatus: "active",
     });
     await wallet.set({ balance: 5, totalUsed: 0, totalRefunded: 0 });
+    const { verifyBilling } = await import("../lib/gemini-check");
+    const billing = { projectId: "owner", billingEnabled: false };
+    assert.equal(verifyBilling("123", billing, "owner", "123").ready, true);
+    assert.equal(verifyBilling("123", billing, "owner").canPin, true);
+    for (const details of [
+      {},
+      { ...billing, projectId: "another" },
+      { ...billing, billingEnabled: true },
+      { ...billing, billingAccountName: "linked" },
+    ]) {
+      assert.equal(verifyBilling("123", details, "owner", "123").ready, false);
+      assert.ok(!verifyBilling("123", details, "owner").canPin);
+    }
+    assert.equal(verifyBilling("123", billing, "owner", "456").ready, false);
+    console.log("PASS cross-project billing and number verification");
     const { writeCopy, finishCopy } = await import("../lib/free-text");
     const textUid = randomUUID(),
       textId = randomUUID(),

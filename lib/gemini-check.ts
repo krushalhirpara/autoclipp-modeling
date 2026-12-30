@@ -78,13 +78,6 @@ export async function checkGemini() {
       process.env.GEMINI_KEY_RESOURCE !== name
     )
       return { ready: false, reason: "Key resource mismatch." };
-    if (process.env.GEMINI_FREE_PROJECT_NUMBER !== project)
-      return {
-        ready: false,
-        project,
-        reason:
-          "Confirm the Free tier in AI Studio and pin its project number.",
-      };
     const meta = await inspect(
       "generativelanguage.googleapis.com",
       "/v1beta/models/" + model,
@@ -101,20 +94,44 @@ export async function checkGemini() {
       "/v1/projects/" + project + "/billingInfo",
       headers,
     );
-    if (
-      billing.billingEnabled !== false ||
-      billing.billingAccountName ||
-      !billing.projectId
-    )
-      return {
-        ready: false,
-        project,
-        reason:
-          "Billing linked or unverifiable: " +
-          (billing.failure || "free-only check failed"),
-      };
-    return { ready: true, project, reason: "Free project verified." };
+    return verifyBilling(
+      project,
+      billing,
+      process.env.GEMINI_FREE_PROJECT_ID,
+      process.env.GEMINI_FREE_PROJECT_NUMBER,
+    );
   } catch {
     return { ready: false, reason: "Verification unavailable." };
   }
+}
+
+export function verifyBilling(
+  project: string,
+  billing: Record<string, unknown>,
+  expectedId?: string,
+  pin?: string,
+) {
+  if (
+    !expectedId ||
+    !/^\d+$/.test(project) ||
+    billing.projectId !== expectedId ||
+    billing.billingEnabled !== false ||
+    (billing.billingAccountName !== undefined &&
+      billing.billingAccountName !== "")
+  ) {
+    return {
+      ready: false,
+      reason: "Project mismatch, billing linked or unverified.",
+    };
+  }
+  if (pin !== project)
+    return {
+      ready: false,
+      project,
+      canPin: !pin,
+      reason: pin
+        ? "Project number mismatch."
+        : "Verified owner and unlinked billing. Project number not yet pinned.",
+    };
+  return { ready: true, project, reason: "Free project verified." };
 }
